@@ -1,0 +1,750 @@
+{
+  "name": "Customer Messaging - Stage 1 (Ingest, Validate, Dry-Run)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Stage 1 -- Ingestion, Validation & Dry-Run\nThis workflow reads customers from Google Sheets (falling back to CSV), validates every row,\nrenders personalized messages, and writes a dry-run preview. **Nothing is sent** -- the two\nNoOp nodes on the right stand in for the Gmail / WhatsApp / iMessage branches added in Stages 2-4.\n\nRequires n8n started with `NODE_FUNCTION_ALLOW_BUILTIN=fs,path` so Code nodes can read templates\nand write the local log/preview files. See README.md.",
+        "height": 220,
+        "width": 600,
+        "color": 5
+      },
+      "id": "700d8d04-db66-422f-b94d-fc3316a77bd6",
+      "name": "Sticky Note d5c16eff",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -200,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### Rejects & skips\nEvery row that fails validation, is opted out, was already sent this\ncampaign, or exceeds MAX_BATCH_SIZE lands here with a specific reason -- never silently dropped.",
+        "height": 180,
+        "width": 320,
+        "color": 4
+      },
+      "id": "d270a007-a81a-48fc-8d8f-3d2795bee9df",
+      "name": "Sticky Note 738eab32",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1140,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### Dry-run preview\nRendered messages (channel, recipient, subject, body, char count,\nover-limit flag) are appended to data/preview-output.csv and printed\nto the execution log so you can review AI-generated text before anything sends.",
+        "height": 180,
+        "width": 340,
+        "color": 4
+      },
+      "id": "62cbf15a-3465-41ee-a16e-4caa022bc25a",
+      "name": "Sticky Note 916b8883",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2140,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### Coming in later stages\nThis NoOp is where the real Gmail / WhatsApp / iMessage HTTP send nodes\nget wired in (Stages 2-4), routed by a Switch node on `channel`.",
+        "height": 160,
+        "width": 320,
+        "color": 3
+      },
+      "id": "9c623f16-1ada-44e6-93e0-e6a18165dea6",
+      "name": "Sticky Note ae029b85",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2660,
+        460
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "f0df0864-efb1-435b-8d41-01b65e6d0c83",
+      "name": "Start (Manual Test Trigger)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Reads every runtime setting from n8n's process environment (populated from your .env\n// via docker-compose env_file, or `source .env` before `n8n start`). Downstream nodes\n// pull this via $('Load Config').first().json instead of re-reading $env everywhere,\n// so all config lives in one place.\nconst cfg = {\n  dryRun: (($env.DRY_RUN ?? 'true') + '').toLowerCase() === 'true',\n  inputSource: $env.INPUT_SOURCE || 'sheets',\n  sheetId: $env.GOOGLE_SHEET_ID || '',\n  sheetTabName: $env.GOOGLE_SHEET_TAB || 'Customers',\n  csvFallbackPath: $env.CSV_FALLBACK_PATH || './customers.sample.csv',\n  maxBatchSize: parseInt($env.MAX_BATCH_SIZE || '25', 10),\n  campaignId: $env.CAMPAIGN_ID || 'default-campaign',\n  personalizationMode: $env.PERSONALIZATION_MODE || 'template',\n  templatesDir: $env.TEMPLATES_DIR || './templates',\n  testRecipientMode: (($env.TEST_RECIPIENT_MODE ?? 'false') + '').toLowerCase() === 'true',\n  testRecipientEmail: $env.TEST_RECIPIENT_EMAIL || '',\n  testRecipientPhone: $env.TEST_RECIPIENT_PHONE || '',\n  unsubscribeUrl: $env.UNSUBSCRIBE_URL || '',\n  gmailDailyCap: parseInt($env.GMAIL_DAILY_CAP || '400', 10),\n  whatsappMode: $env.WHATSAPP_MODE || 'template',\n  whatsappRatePerSec: parseFloat($env.WHATSAPP_RATE_PER_SEC || '10'),\n  anthropicApiKey: $env.ANTHROPIC_API_KEY || '',\n  anthropicModel: $env.ANTHROPIC_MODEL || 'claude-sonnet-4-6',\n  sentLogPath: $env.SENT_LOG_PATH || './data/sent-log.csv',\n  aiCachePath: $env.AI_CACHE_PATH || './data/ai-cache.json',\n  previewOutputPath: $env.PREVIEW_OUTPUT_PATH || './data/preview-output.csv',\n  rejectsOutputPath: $env.REJECTS_OUTPUT_PATH || './data/rejects-log.csv',\n};\n\nreturn [{ json: cfg }];\n"
+      },
+      "id": "aeb0e9be-8e7e-48b5-84b8-2850eb252df8",
+      "name": "Load Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        60,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "a99bdee4-3d44-4bb2-9795-3a06b0e8361f",
+              "leftValue": "={{ $json.inputSource }}",
+              "rightValue": "sheets",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "23663d41-c3d1-4e03-90d1-10a84cf8adf2",
+      "name": "Use Google Sheets?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        320,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Load Config').first().json.sheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Load Config').first().json.sheetTabName }}"
+        },
+        "options": {}
+      },
+      "id": "bf4f51f5-d6be-422f-9dfd-3b51147c4c09",
+      "name": "Fetch Google Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        580,
+        140
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $('Load Config').first().json.csvFallbackPath }}",
+        "options": {}
+      },
+      "id": "c3ae6333-2582-477c-b8fb-369aaf905a9d",
+      "name": "Read CSV Fallback",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        580,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "csv",
+        "binaryPropertyName": "data",
+        "options": {}
+      },
+      "id": "bc8b43c7-7ba4-4325-9b47-cb739221c1bc",
+      "name": "Parse CSV Fallback",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        840,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const items = $input.all();\n\nreturn items.map((item) => {\n  const row = { ...item.json };\n  for (const key of ['customer_id', 'first_name', 'last_name', 'email', 'phone_e164', 'channel', 'template_id', 'merge_fields']) {\n    if (row[key] === undefined || row[key] === null) row[key] = '';\n    if (typeof row[key] === 'string') row[key] = row[key].trim();\n  }\n  row.opted_out = String(row.opted_out ?? '').toLowerCase();\n  row._source = 'csv_fallback';\n  return { json: row };\n});\n"
+      },
+      "id": "69573e7a-6ab3-4787-9767-667836de44ab",
+      "name": "Normalize CSV Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const items = $input.all();\n\nreturn items.map((item) => {\n  const row = { ...item.json };\n  for (const key of ['customer_id', 'first_name', 'last_name', 'email', 'phone_e164', 'channel', 'template_id', 'merge_fields']) {\n    if (row[key] === undefined || row[key] === null) row[key] = '';\n    if (typeof row[key] === 'string') row[key] = row[key].trim();\n  }\n  row.opted_out = String(row.opted_out ?? '').toLowerCase();\n  row._source = 'google_sheets';\n  return { json: row };\n});\n"
+      },
+      "id": "44b2a301-5410-4221-a3b8-b04244837cea",
+      "name": "Normalize Sheets Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        840,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 2
+      },
+      "id": "5e3f25f9-9f95-4fe8-8291-3bf2d15865b8",
+      "name": "Merge Sources",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1360,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cfg = $('Load Config').first().json;\nconst items = $input.all();\n\n// E.164: leading +, first digit 1-9, up to 15 digits total.\nconst PHONE_RE = /^\\+[1-9]\\d{6,14}$/;\n\nreturn items.map((item) => {\n  const row = { ...item.json };\n  const errors = [];\n\n  if (!row.customer_id) errors.push('missing customer_id');\n  if (!row.channel || !['gmail', 'whatsapp', 'imessage'].includes(row.channel)) {\n    errors.push('invalid channel: ' + row.channel);\n  }\n  if (row.channel === 'gmail' && !row.email) {\n    errors.push('missing email for gmail channel');\n  }\n  if (row.channel === 'whatsapp' || row.channel === 'imessage') {\n    if (!row.phone_e164 || !PHONE_RE.test(row.phone_e164)) {\n      errors.push('missing/invalid phone_e164 (expected +<country><number>)');\n    }\n  }\n  if (!row.template_id) errors.push('missing template_id');\n\n  let mergeFields = {};\n  if (row.merge_fields) {\n    try {\n      mergeFields = typeof row.merge_fields === 'string' ? JSON.parse(row.merge_fields) : row.merge_fields;\n    } catch (e) {\n      errors.push('merge_fields is not valid JSON');\n    }\n  }\n\n  const optedOut = String(row.opted_out).toLowerCase() === 'true';\n  row._mergeFields = mergeFields;\n  row._campaignId = cfg.campaignId;\n\n  // opted_out short-circuits validation errors: it's a deliberate skip, not a data defect,\n  // and reporting it as \"skipped\" (not \"rejected\") keeps the two failure classes distinct downstream.\n  if (optedOut) {\n    row._status = 'skipped';\n    row._reason = 'opted_out';\n  } else if (errors.length) {\n    row._status = 'rejected';\n    row._reason = errors.join('; ');\n  } else {\n    row._status = 'valid';\n    row._reason = '';\n  }\n\n  return { json: row };\n});\n"
+      },
+      "id": "457c6187-59fa-4caf-9ddf-d48c366f4247",
+      "name": "Validate Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1620,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const fs = require('fs');\nconst cfg = $('Load Config').first().json;\nconst items = $input.all();\n\n// sent-log.csv is the idempotency ledger: customer_id + campaign_id pairs that have\n// already been sent. It's only ever appended to by the live-send branches (added in\n// later stages) after a confirmed send -- this node only reads it.\nlet sentSet = new Set();\nif (fs.existsSync(cfg.sentLogPath)) {\n  const lines = fs.readFileSync(cfg.sentLogPath, 'utf8').split('\\n').filter(Boolean);\n  for (const line of lines.slice(1)) {\n    const cols = line.split(',');\n    const customerId = (cols[0] || '').replace(/^\"|\"$/g, '');\n    const campaignId = (cols[1] || '').replace(/^\"|\"$/g, '');\n    sentSet.add(customerId + ':' + campaignId);\n  }\n}\n\nlet sendableCount = 0;\n\nreturn items.map((item) => {\n  const row = { ...item.json };\n  if (row._status === 'valid') {\n    const key = row.customer_id + ':' + row._campaignId;\n    if (sentSet.has(key)) {\n      row._status = 'skipped';\n      row._reason = 'already_sent_this_campaign';\n    } else if (sendableCount >= cfg.maxBatchSize) {\n      row._status = 'skipped';\n      row._reason = 'batch_cap_exceeded (MAX_BATCH_SIZE=' + cfg.maxBatchSize + ')';\n    } else {\n      sendableCount++;\n    }\n  }\n  return { json: row };\n});\n"
+      },
+      "id": "963a6c8b-adef-4288-bee6-b43fab3973d7",
+      "name": "Check Idempotency & Batch Cap",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "ae25c307-279a-4181-9549-398ed9b89049",
+              "leftValue": "={{ $json._status }}",
+              "rightValue": "valid",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d6fae8a2-72a4-4638-9200-66d101a4761c",
+      "name": "Route: Sendable vs Not",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2140,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const fs = require('fs');\nconst path = require('path');\nconst cfg = $('Load Config').first().json;\nconst items = $input.all();\n\nconst dir = path.dirname(cfg.rejectsOutputPath);\nif (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });\n\nconst esc = (v) => '\"' + String(v ?? '').replace(/\"/g, '\"\"') + '\"';\n\nif (!fs.existsSync(cfg.rejectsOutputPath)) {\n  fs.writeFileSync(cfg.rejectsOutputPath, 'timestamp,customer_id,channel,status,reason,campaign_id\\n');\n}\n\nconst lines = items.map((item) => {\n  const r = item.json;\n  return [new Date().toISOString(), r.customer_id, r.channel, r._status, r._reason, r._campaignId].map(esc).join(',');\n});\n\nif (lines.length) fs.appendFileSync(cfg.rejectsOutputPath, lines.join('\\n') + '\\n');\n\nreturn items;\n"
+      },
+      "id": "e6b3f298-4c81-4929-b70d-be914b46186a",
+      "name": "Format & Append Rejects Log",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cfg = $('Load Config').first().json;\nconst items = $input.all();\n\nreturn items.map((item) => {\n  const row = { ...item.json };\n  if (cfg.testRecipientMode) {\n    row._originalEmail = row.email;\n    row._originalPhone = row.phone_e164;\n    if (row.channel === 'gmail') {\n      row.email = cfg.testRecipientEmail;\n    } else {\n      row.phone_e164 = cfg.testRecipientPhone;\n    }\n  }\n  return { json: row };\n});\n"
+      },
+      "id": "b9b1aee4-13bd-4154-8019-20fdb380c892",
+      "name": "Apply Test-Recipient Override",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const fs = require('fs');\nconst path = require('path');\nconst cfg = $('Load Config').first().json;\nconst items = $input.all();\n\nconst CHANNEL_LIMITS = { gmail: 100000, whatsapp: 700, imessage: 300 };\n\nfunction loadTemplate(templateId) {\n  const file = path.join(cfg.templatesDir, templateId + '.json');\n  if (!fs.existsSync(file)) throw new Error('template not found: ' + file);\n  return JSON.parse(fs.readFileSync(file, 'utf8'));\n}\n\n// {{var}} substitution. Any placeholder left unresolved is reported in `missing` so the\n// caller can reject the row instead of sending \"Hi ,\".\nfunction renderHandlebars(str, vars) {\n  const missing = [];\n  const out = String(str || '').replace(/\\{\\{\\s*([\\w.]+)\\s*\\}\\}/g, (m, key) => {\n    const val = vars[key];\n    if (val === undefined || val === null || val === '') {\n      missing.push(key);\n      return m;\n    }\n    return String(val);\n  });\n  return { out, missing };\n}\n\nlet aiCache = {};\nif (cfg.personalizationMode === 'ai' && fs.existsSync(cfg.aiCachePath)) {\n  aiCache = JSON.parse(fs.readFileSync(cfg.aiCachePath, 'utf8'));\n}\nlet aiCacheDirty = false;\n\nconst results = [];\n\nfor (const item of items) {\n  const row = { ...item.json };\n\n  if (row._status !== 'valid') {\n    results.push({ json: row });\n    continue;\n  }\n\n  const vars = Object.assign(\n    { first_name: row.first_name, last_name: row.last_name, email: row.email, phone_e164: row.phone_e164 },\n    row._mergeFields || {}\n  );\n\n  let tmpl;\n  try {\n    tmpl = loadTemplate(row.template_id);\n  } catch (e) {\n    row._status = 'rejected';\n    row._reason = e.message;\n    results.push({ json: row });\n    continue;\n  }\n\n  const channelTmpl = tmpl[row.channel];\n  if (!channelTmpl) {\n    row._status = 'rejected';\n    row._reason = 'template ' + row.template_id + ' has no \"' + row.channel + '\" section';\n    results.push({ json: row });\n    continue;\n  }\n\n  let subject = '';\n  let body = '';\n  let failed = false;\n\n  if (cfg.personalizationMode === 'template') {\n    if (row.channel === 'gmail') {\n      const s = renderHandlebars(channelTmpl.subject, vars);\n      const b = renderHandlebars(channelTmpl.text, vars);\n      const missing = [...new Set([...s.missing, ...b.missing])];\n      if (missing.length) {\n        row._status = 'rejected';\n        row._reason = 'missing merge fields: ' + missing.join(', ');\n        failed = true;\n      } else {\n        subject = s.out;\n        body = b.out;\n        row._bodyHtml = channelTmpl.html ? renderHandlebars(channelTmpl.html, vars).out : '';\n      }\n    } else if (row.channel === 'whatsapp' && cfg.whatsappMode === 'template') {\n      // Meta requires pre-approved templates outside the 24h session window -- body params\n      // are positional, so we resolve them here and let the WhatsApp branch (added in\n      // Stage 3) POST them as an ordered array rather than free text.\n      const params = channelTmpl.body_params || [];\n      const values = params.map((k) => (vars[k] !== undefined && vars[k] !== null && vars[k] !== '' ? String(vars[k]) : null));\n      const missingIdx = values.findIndex((v) => v === null);\n      if (missingIdx !== -1) {\n        row._status = 'rejected';\n        row._reason = 'missing merge field for WhatsApp template param: ' + params[missingIdx];\n        failed = true;\n      } else {\n        row._waTemplateName = channelTmpl.template_name;\n        row._waLanguageCode = channelTmpl.language_code || 'en_US';\n        row._waBodyParams = values;\n        body = '[template: ' + channelTmpl.template_name + '] ' + values.join(' | ');\n      }\n    } else {\n      const raw = row.channel === 'whatsapp' ? channelTmpl.session_text : channelTmpl.text;\n      const b = renderHandlebars(raw, vars);\n      if (b.missing.length) {\n        row._status = 'rejected';\n        row._reason = 'missing merge fields: ' + b.missing.join(', ');\n        failed = true;\n      } else {\n        body = b.out;\n      }\n    }\n  } else {\n    // AI mode: cache by customer_id + template_id so re-running a batch doesn't\n    // regenerate (and re-bill) messages that were already produced.\n    const cacheKey = row.customer_id + ':' + row.template_id;\n    if (aiCache[cacheKey]) {\n      body = aiCache[cacheKey].body;\n      subject = aiCache[cacheKey].subject || '';\n    } else if (!cfg.anthropicApiKey) {\n      row._status = 'rejected';\n      row._reason = 'PERSONALIZATION_MODE=ai but ANTHROPIC_API_KEY is not set';\n      failed = true;\n    } else {\n      const brief = channelTmpl.text || channelTmpl.session_text || '';\n      const systemPrompt =\n        'You write short, personalized customer messages on behalf of a business. ' +\n        'Tone: warm, professional, concise. Never invent facts about the customer beyond what is given in the data below. ' +\n        'Do not exceed ' + CHANNEL_LIMITS[row.channel] + ' characters. Output only the message body text, no preamble, no quotation marks.';\n      const userPrompt =\n        'Brief / template intent:\\n' + brief + '\\n\\nCustomer data (JSON):\\n' + JSON.stringify(vars) + '\\n\\nChannel: ' + row.channel;\n\n      const resp = await $helpers.httpRequest({\n        method: 'POST',\n        url: 'https://api.anthropic.com/v1/messages',\n        headers: {\n          'x-api-key': cfg.anthropicApiKey,\n          'anthropic-version': '2023-06-01',\n          'content-type': 'application/json',\n        },\n        body: {\n          model: cfg.anthropicModel,\n          max_tokens: 400,\n          system: systemPrompt,\n          messages: [{ role: 'user', content: userPrompt }],\n        },\n        json: true,\n      });\n\n      body = ((resp && resp.content && resp.content[0] && resp.content[0].text) || '').trim();\n      subject = channelTmpl.subject ? renderHandlebars(channelTmpl.subject, vars).out : '';\n      aiCache[cacheKey] = { body, subject, generated_at: new Date().toISOString() };\n      aiCacheDirty = true;\n    }\n  }\n\n  if (!failed) {\n    row._status = 'ready';\n    row._subject = subject;\n    row._body = body;\n    row._overLimit = body.length > CHANNEL_LIMITS[row.channel];\n  }\n\n  results.push({ json: row });\n}\n\nif (aiCacheDirty) {\n  const dir = path.dirname(cfg.aiCachePath);\n  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });\n  fs.writeFileSync(cfg.aiCachePath, JSON.stringify(aiCache, null, 2));\n}\n\nreturn results;\n"
+      },
+      "id": "324ce0a9-4e83-433e-a232-f16eae54d97d",
+      "name": "Render Personalization",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2660,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "4a6fe985-f724-4428-bbb8-2107fa32fdfc",
+              "leftValue": "={{ $json._status }}",
+              "rightValue": "ready",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c78c57ad-e206-4386-b62f-5a95e829bc17",
+      "name": "Route: Rendered OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2920,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cfg = $('Load Config').first().json;\nconst items = $input.all();\n\nreturn items.map((item) => {\n  const r = item.json;\n  const recipient = r.channel === 'gmail' ? r.email : r.phone_e164;\n  return {\n    json: {\n      customer_id: r.customer_id,\n      first_name: r.first_name,\n      last_name: r.last_name,\n      channel: r.channel,\n      recipient,\n      template_id: r.template_id,\n      personalization_mode: cfg.personalizationMode,\n      subject: r._subject || '',\n      body: r._body || '',\n      body_char_count: (r._body || '').length,\n      over_channel_limit: !!r._overLimit,\n      whatsapp_template_name: r._waTemplateName || '',\n      whatsapp_body_params: r._waBodyParams ? JSON.stringify(r._waBodyParams) : '',\n      campaign_id: r._campaignId,\n      test_recipient_override: !!cfg.testRecipientMode,\n      status: 'DRY_RUN_PREVIEW',\n      rendered_at: new Date().toISOString(),\n    },\n  };\n});\n"
+      },
+      "id": "86cc95d8-1766-4b3d-89c5-c1cf3dff9289",
+      "name": "Build Preview Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3180,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "854b832a-b951-47f9-b795-545b3a455692",
+              "leftValue": "={{ $('Load Config').first().json.dryRun }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "96334f7e-35cb-4b60-907c-a04e3603f6a2",
+      "name": "Route: Dry Run?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3440,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const fs = require('fs');\nconst path = require('path');\nconst cfg = $('Load Config').first().json;\nconst items = $input.all();\n\nconst dir = path.dirname(cfg.previewOutputPath);\nif (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });\n\nconst esc = (v) => '\"' + String(v ?? '').replace(/\"/g, '\"\"') + '\"';\nconst header = 'rendered_at,customer_id,channel,recipient,template_id,personalization_mode,subject,body,body_char_count,over_channel_limit,campaign_id,test_recipient_override,status\\n';\n\nif (!fs.existsSync(cfg.previewOutputPath)) {\n  fs.writeFileSync(cfg.previewOutputPath, header);\n}\n\nconst lines = items.map((item) => {\n  const r = item.json;\n  return [r.rendered_at, r.customer_id, r.channel, r.recipient, r.template_id, r.personalization_mode, r.subject, r.body, r.body_char_count, r.over_channel_limit, r.campaign_id, r.test_recipient_override, r.status]\n    .map(esc)\n    .join(',');\n});\n\nif (lines.length) fs.appendFileSync(cfg.previewOutputPath, lines.join('\\n') + '\\n');\n\n// Print every rendered message to the execution log -- this is the \"always show me the\n// generated text before anything sends\" requirement, especially important for AI mode.\nconsole.log('Dry-run preview written for ' + items.length + ' row(s) -> ' + cfg.previewOutputPath);\nfor (const item of items) {\n  const r = item.json;\n  console.log('[DRY RUN] ' + r.channel + ' -> ' + r.recipient + ' :: ' + (r.subject ? r.subject + ' | ' : '') + r.body);\n}\n\nreturn items;\n"
+      },
+      "id": "52b893bc-8b6e-40d4-8698-c6a8fe79391e",
+      "name": "Append Preview Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3700,
+        -60
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "766d6faf-73ef-46c3-b28c-e36d9e4b790d",
+      "name": "Dry Run Complete",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        3960,
+        -60
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "d62479c1-dbe1-4f36-9d90-6d077f895040",
+      "name": "Live Sending Disabled",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        3700,
+        300
+      ],
+      "notes": "DRY_RUN=false but no send nodes are wired yet -- added in Stages 2-4."
+    },
+    {
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 2
+      },
+      "id": "714121dc-a388-40fa-9698-3bde0ceca1be",
+      "name": "Merge For Summary",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        4220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const items = $input.all();\n\nconst byStatus = {};\nconst byChannel = {};\nconst failures = [];\n\nfor (const item of items) {\n  const r = item.json;\n  const status = r.status || r._status || 'unknown';\n  byStatus[status] = (byStatus[status] || 0) + 1;\n  if (r.channel) byChannel[r.channel] = (byChannel[r.channel] || 0) + 1;\n  if (r._status === 'rejected' || r._status === 'skipped') {\n    failures.push({ customer_id: r.customer_id, channel: r.channel, status: r._status, reason: r._reason });\n  }\n}\n\nconst summary = {\n  run_at: new Date().toISOString(),\n  total_rows: items.length,\n  by_status: byStatus,\n  by_channel: byChannel,\n  failures,\n};\n\nconsole.log('Run summary:', JSON.stringify(summary, null, 2));\n\nreturn [{ json: summary }];\n"
+      },
+      "id": "9148ed11-2263-40b9-8e29-a0ec1becd28b",
+      "name": "Run Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4480,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Start (Manual Test Trigger)": {
+      "main": [
+        [
+          {
+            "node": "Load Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Config": {
+      "main": [
+        [
+          {
+            "node": "Use Google Sheets?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use Google Sheets?": {
+      "main": [
+        [
+          {
+            "node": "Fetch Google Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read CSV Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Google Sheet": {
+      "main": [
+        [
+          {
+            "node": "Normalize Sheets Rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read CSV Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read CSV Fallback": {
+      "main": [
+        [
+          {
+            "node": "Parse CSV Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse CSV Fallback": {
+      "main": [
+        [
+          {
+            "node": "Normalize CSV Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Sheets Rows": {
+      "main": [
+        [
+          {
+            "node": "Merge Sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize CSV Rows": {
+      "main": [
+        [
+          {
+            "node": "Merge Sources",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Sources": {
+      "main": [
+        [
+          {
+            "node": "Validate Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Rows": {
+      "main": [
+        [
+          {
+            "node": "Check Idempotency & Batch Cap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Idempotency & Batch Cap": {
+      "main": [
+        [
+          {
+            "node": "Route: Sendable vs Not",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route: Sendable vs Not": {
+      "main": [
+        [
+          {
+            "node": "Apply Test-Recipient Override",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format & Append Rejects Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply Test-Recipient Override": {
+      "main": [
+        [
+          {
+            "node": "Render Personalization",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render Personalization": {
+      "main": [
+        [
+          {
+            "node": "Route: Rendered OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route: Rendered OK?": {
+      "main": [
+        [
+          {
+            "node": "Build Preview Rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format & Append Rejects Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Preview Rows": {
+      "main": [
+        [
+          {
+            "node": "Route: Dry Run?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route: Dry Run?": {
+      "main": [
+        [
+          {
+            "node": "Append Preview Output",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Live Sending Disabled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Preview Output": {
+      "main": [
+        [
+          {
+            "node": "Dry Run Complete",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge For Summary",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Live Sending Disabled": {
+      "main": [
+        [
+          {
+            "node": "Merge For Summary",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Format & Append Rejects Log": {
+      "main": [
+        [
+          {
+            "node": "Merge For Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge For Summary": {
+      "main": [
+        [
+          {
+            "node": "Run Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

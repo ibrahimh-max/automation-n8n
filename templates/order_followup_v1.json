@@ -1,0 +1,17 @@
+{
+  "id": "order_followup_v1",
+  "gmail": {
+    "subject": "How's your order {{order_id}} going, {{first_name}}?",
+    "text": "Hi {{first_name}},\n\nJust checking in on order {{order_id}}. Let us know if you need anything!\n\n-- The Team",
+    "html": "<p>Hi {{first_name}},</p><p>Just checking in on order <strong>{{order_id}}</strong>. Let us know if you need anything!</p><p>-- The Team</p>"
+  },
+  "whatsapp": {
+    "session_text": "Hi {{first_name}}, how's order {{order_id}} working out for you?",
+    "template_name": "order_followup_v1_wa",
+    "language_code": "en_US",
+    "body_params": ["first_name", "order_id"]
+  },
+  "imessage": {
+    "text": "Hey {{first_name}}, how's order {{order_id}} treating you?"
+  }
+}

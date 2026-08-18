@@ -1,0 +1,17 @@
+{
+  "id": "welcome_v1",
+  "gmail": {
+    "subject": "Welcome to {{company_name}}, {{first_name}}!",
+    "text": "Hi {{first_name}},\n\nThanks for joining {{company_name}}! We're excited to have you.\n\nIf you ever have questions, just reply to this email.\n\n-- The Team",
+    "html": "<p>Hi {{first_name}},</p><p>Thanks for joining <strong>{{company_name}}</strong>! We're excited to have you.</p><p>If you ever have questions, just reply to this email.</p><p>-- The Team</p>"
+  },
+  "whatsapp": {
+    "session_text": "Hi {{first_name}}, welcome to {{company_name}}! Reply STOP to opt out.",
+    "template_name": "welcome_v1_wa",
+    "language_code": "en_US",
+    "body_params": ["first_name", "company_name"]
+  },
+  "imessage": {
+    "text": "Hi {{first_name}} — welcome to {{company_name}}!"
+  }
+}

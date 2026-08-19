@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "n8n",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["scripts/start-n8n.sh"],
+      "port": 5678
+    }
+  ]
+}

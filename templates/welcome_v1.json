@@ -10,8 +10,5 @@
     "template_name": "welcome_v1_wa",
     "language_code": "en_US",
     "body_params": ["first_name", "company_name"]
-  },
-  "imessage": {
-    "text": "Hi {{first_name}} — welcome to {{company_name}}!"
   }
 }

@@ -10,8 +10,5 @@
     "template_name": "order_followup_v1_wa",
     "language_code": "en_US",
     "body_params": ["first_name", "order_id"]
-  },
-  "imessage": {
-    "text": "Hey {{first_name}}, how's order {{order_id}} treating you?"
   }
 }

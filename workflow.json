@@ -1,94 +1,112 @@
 {
-  "name": "Customer Messaging - Stage 1 (Ingest, Validate, Dry-Run)",
+  "name": "Customer Messaging - Stage 2 (Gmail Live)",
   "nodes": [
     {
       "parameters": {
-        "content": "## Stage 1 -- Ingestion, Validation & Dry-Run\nThis workflow reads customers from Google Sheets (falling back to CSV), validates every row,\nrenders personalized messages, and writes a dry-run preview. **Nothing is sent** -- the two\nNoOp nodes on the right stand in for the Gmail / WhatsApp / iMessage branches added in Stages 2-4.\n\nRequires n8n started with `NODE_FUNCTION_ALLOW_BUILTIN=fs,path` so Code nodes can read templates\nand write the local log/preview files. See README.md.",
-        "height": 220,
-        "width": 600,
+        "content": "## Stages 1-2 -- Ingest, Validate, Dry-Run, Gmail Send\nReads customers from Google Sheets (falling back to CSV), validates every row, renders\npersonalized messages, then either writes a dry-run preview or sends live over Gmail.\n\n**Channels: Gmail + WhatsApp only.** iMessage was dropped -- rows with channel=imessage\nare rejected with reason `imessage no longer supported`.\n\nRequires n8n started with `NODE_FUNCTION_ALLOW_BUILTIN=fs,path` and\n`N8N_BLOCK_ENV_ACCESS_IN_NODE=false`. See README.md.",
+        "height": 240,
+        "width": 620,
         "color": 5
       },
-      "id": "700d8d04-db66-422f-b94d-fc3316a77bd6",
-      "name": "Sticky Note d5c16eff",
+      "id": "01f78420-7010-441f-b39b-81c24f1dec1e",
+      "name": "Sticky Note 7870df00",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -200,
-        -60
+        -220,
+        -140
       ]
     },
     {
       "parameters": {
-        "content": "### Rejects & skips\nEvery row that fails validation, is opted out, was already sent this\ncampaign, or exceeds MAX_BATCH_SIZE lands here with a specific reason -- never silently dropped.",
-        "height": 180,
-        "width": 320,
-        "color": 4
-      },
-      "id": "d270a007-a81a-48fc-8d8f-3d2795bee9df",
-      "name": "Sticky Note 738eab32",
-      "type": "n8n-nodes-base.stickyNote",
-      "typeVersion": 1,
-      "position": [
-        1140,
-        620
-      ]
-    },
-    {
-      "parameters": {
-        "content": "### Dry-run preview\nRendered messages (channel, recipient, subject, body, char count,\nover-limit flag) are appended to data/preview-output.csv and printed\nto the execution log so you can review AI-generated text before anything sends.",
+        "content": "### Rejects & skips\nFails validation, opted out, already sent this campaign, over\nMAX_BATCH_SIZE, or channel=imessage. Always logged with a\nspecific reason -- never silently dropped.",
         "height": 180,
         "width": 340,
         "color": 4
       },
-      "id": "62cbf15a-3465-41ee-a16e-4caa022bc25a",
-      "name": "Sticky Note 916b8883",
+      "id": "5d4a898f-bcb7-4b8f-b0ce-f2d6cc34f259",
+      "name": "Sticky Note 5dbff000",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        2140,
-        -60
+        2340,
+        800
       ]
     },
     {
       "parameters": {
-        "content": "### Coming in later stages\nThis NoOp is where the real Gmail / WhatsApp / iMessage HTTP send nodes\nget wired in (Stages 2-4), routed by a Switch node on `channel`.",
-        "height": 160,
-        "width": 320,
-        "color": 3
+        "content": "### Dry-run preview (DRY_RUN=true)\nEvery rendered message is appended to data/preview-output.csv AND\nprinted to the execution log, including the unsubscribe footer that\nwill actually be sent. Nothing leaves the building on this path.",
+        "height": 190,
+        "width": 360,
+        "color": 4
       },
-      "id": "9c623f16-1ada-44e6-93e0-e6a18165dea6",
-      "name": "Sticky Note ae029b85",
+      "id": "7c162aa4-d6eb-4d94-972e-ff301e1071bc",
+      "name": "Sticky Note 2831de5b",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        2660,
-        460
+        3640,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Gmail send branch (live)\nLoop Over Items runs **batch size 1** so each send is genuinely spaced by the\nWait node (GMAIL_DELAY_MS +/- GMAIL_JITTER_MS) rather than fired in parallel.\n\n**The sent-log append is the idempotency ledger.** It is written per row,\nimmediately after each confirmed send -- so a crash mid-run cannot cause a\nre-run to double-send.\n\nRetries: 3 attempts at 2s / 8s / 30s, for 5xx + rate limits only. A 4xx is\nnever retried -- a bad address will not become good.",
+        "height": 260,
+        "width": 600,
+        "color": 3
+      },
+      "id": "ae5a92ee-5ef3-4fc3-8ce8-d47fd6da78dd",
+      "name": "Sticky Note fec08cb2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4360,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### WhatsApp -- Stage 3\nRouted and rate-limit-planned, but not built yet.\nMeta Cloud API template send lands here next.",
+        "height": 160,
+        "width": 340,
+        "color": 6
+      },
+      "id": "616a9224-aa3b-4184-b89a-e570c5b93668",
+      "name": "Sticky Note 0a3a3b9e",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4360,
+        760
       ]
     },
     {
       "parameters": {},
-      "id": "f0df0864-efb1-435b-8d41-01b65e6d0c83",
+      "id": "19e5a2a0-f9ca-454f-9ef9-c6ee7928a4d9",
       "name": "Start (Manual Test Trigger)",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
       "position": [
-        -200,
-        300
+        -220,
+        340
       ]
     },
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Reads every runtime setting from n8n's process environment (populated from your .env\n// via docker-compose env_file, or `source .env` before `n8n start`). Downstream nodes\n// pull this via $('Load Config').first().json instead of re-reading $env everywhere,\n// so all config lives in one place.\nconst cfg = {\n  dryRun: (($env.DRY_RUN ?? 'true') + '').toLowerCase() === 'true',\n  inputSource: $env.INPUT_SOURCE || 'sheets',\n  sheetId: $env.GOOGLE_SHEET_ID || '',\n  sheetTabName: $env.GOOGLE_SHEET_TAB || 'Customers',\n  csvFallbackPath: $env.CSV_FALLBACK_PATH || './customers.sample.csv',\n  maxBatchSize: parseInt($env.MAX_BATCH_SIZE || '25', 10),\n  campaignId: $env.CAMPAIGN_ID || 'default-campaign',\n  personalizationMode: $env.PERSONALIZATION_MODE || 'template',\n  templatesDir: $env.TEMPLATES_DIR || './templates',\n  testRecipientMode: (($env.TEST_RECIPIENT_MODE ?? 'false') + '').toLowerCase() === 'true',\n  testRecipientEmail: $env.TEST_RECIPIENT_EMAIL || '',\n  testRecipientPhone: $env.TEST_RECIPIENT_PHONE || '',\n  unsubscribeUrl: $env.UNSUBSCRIBE_URL || '',\n  gmailDailyCap: parseInt($env.GMAIL_DAILY_CAP || '400', 10),\n  whatsappMode: $env.WHATSAPP_MODE || 'template',\n  whatsappRatePerSec: parseFloat($env.WHATSAPP_RATE_PER_SEC || '10'),\n  anthropicApiKey: $env.ANTHROPIC_API_KEY || '',\n  anthropicModel: $env.ANTHROPIC_MODEL || 'claude-sonnet-4-6',\n  sentLogPath: $env.SENT_LOG_PATH || './data/sent-log.csv',\n  aiCachePath: $env.AI_CACHE_PATH || './data/ai-cache.json',\n  previewOutputPath: $env.PREVIEW_OUTPUT_PATH || './data/preview-output.csv',\n  rejectsOutputPath: $env.REJECTS_OUTPUT_PATH || './data/rejects-log.csv',\n};\n\nreturn [{ json: cfg }];\n"
+        "jsCode": "// Reads every runtime setting from n8n's process environment (populated from your .env\n// via docker-compose env_file, or `source .env` before `n8n start`). Downstream nodes\n// pull this via $('Load Config').first().json instead of re-reading $env everywhere,\n// so all config lives in one place.\nconst cfg = {\n  dryRun: (($env.DRY_RUN ?? 'true') + '').toLowerCase() === 'true',\n  inputSource: $env.INPUT_SOURCE || 'sheets',\n  sheetId: $env.GOOGLE_SHEET_ID || '',\n  sheetTabName: $env.GOOGLE_SHEET_TAB || 'Customers',\n  csvFallbackPath: $env.CSV_FALLBACK_PATH || './customers.sample.csv',\n  maxBatchSize: parseInt($env.MAX_BATCH_SIZE || '25', 10),\n  campaignId: $env.CAMPAIGN_ID || 'default-campaign',\n  personalizationMode: $env.PERSONALIZATION_MODE || 'template',\n  templatesDir: $env.TEMPLATES_DIR || './templates',\n  testRecipientMode: (($env.TEST_RECIPIENT_MODE ?? 'false') + '').toLowerCase() === 'true',\n  testRecipientEmail: $env.TEST_RECIPIENT_EMAIL || '',\n  testRecipientPhone: $env.TEST_RECIPIENT_PHONE || '',\n  unsubscribeUrl: $env.UNSUBSCRIBE_URL || '',\n  gmailDailyCap: parseInt($env.GMAIL_DAILY_CAP || '400', 10),\n  gmailDelayMs: parseInt($env.GMAIL_DELAY_MS || '3000', 10),\n  gmailJitterMs: parseInt($env.GMAIL_JITTER_MS || '1000', 10),\n  gmailSenderName: $env.GMAIL_SENDER_NAME || '',\n  whatsappMode: $env.WHATSAPP_MODE || 'template',\n  whatsappRatePerSec: parseFloat($env.WHATSAPP_RATE_PER_SEC || '10'),\n  anthropicApiKey: $env.ANTHROPIC_API_KEY || '',\n  anthropicModel: $env.ANTHROPIC_MODEL || 'claude-sonnet-4-6',\n  slackWebhookUrl: $env.SLACK_WEBHOOK_URL || '',\n  sentLogPath: $env.SENT_LOG_PATH || './data/sent-log.csv',\n  aiCachePath: $env.AI_CACHE_PATH || './data/ai-cache.json',\n  previewOutputPath: $env.PREVIEW_OUTPUT_PATH || './data/preview-output.csv',\n  rejectsOutputPath: $env.REJECTS_OUTPUT_PATH || './data/rejects-log.csv',\n};\n\n// Guard: never send bulk email without a working opt-out path.\n//   live run  -> hard abort before a single send.\n//   dry run   -> warn loudly but continue, so you can still preview copy before the\n//                unsubscribe endpoint exists. The preview will be missing its footer,\n//                which is exactly what the warning tells you.\nif (!cfg.unsubscribeUrl) {\n  if (!cfg.dryRun) {\n    throw new Error(\n      'UNSUBSCRIBE_URL is empty but DRY_RUN=false. Refusing to send bulk email without an ' +\n        'opt-out link. Set UNSUBSCRIBE_URL in .env (and restart n8n so it picks up the change), ' +\n        'or set DRY_RUN=true to preview instead.'\n    );\n  }\n  console.log('==================================================================');\n  console.log('WARNING: UNSUBSCRIBE_URL is empty.');\n  console.log('  This dry run will render messages WITHOUT an unsubscribe footer,');\n  console.log('  so the preview does not match what a live run would send.');\n  console.log('  A live run (DRY_RUN=false) will refuse to start until this is set.');\n  console.log('==================================================================');\n}\n\nif (!cfg.dryRun && cfg.testRecipientMode && !cfg.testRecipientEmail) {\n  throw new Error('TEST_RECIPIENT_MODE=true but TEST_RECIPIENT_EMAIL is empty -- nowhere to reroute email to.');\n}\n\n// Per-run reset of the retry bookkeeping used by the Gmail retry cycle. Static data\n// persists across executions for production runs, so it must be cleared at the start\n// of every run or stale attempt counts would suppress legitimate retries.\nconst staticData = $getWorkflowStaticData('global');\nstaticData.gmailAttempts = {};\n\nreturn [{ json: cfg }];\n"
       },
-      "id": "aeb0e9be-8e7e-48b5-84b8-2850eb252df8",
+      "id": "ad6fb8a9-4b6c-4530-9219-7c1a8a82b88b",
       "name": "Load Config",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        60,
-        300
-      ]
+        40,
+        340
+      ],
+      "notes": "Loads .env into one object. Throws if DRY_RUN=false while UNSUBSCRIBE_URL is empty.",
+      "notesInFlow": false
     },
     {
       "parameters": {
@@ -96,11 +114,12 @@
           "options": {
             "caseSensitive": true,
             "leftValue": "",
-            "typeValidation": "strict"
+            "typeValidation": "strict",
+            "version": 2
           },
           "conditions": [
             {
-              "id": "a99bdee4-3d44-4bb2-9795-3a06b0e8361f",
+              "id": "eead1f33-a12a-44fe-b6d8-a1cdb5a5b96c",
               "leftValue": "={{ $json.inputSource }}",
               "rightValue": "sheets",
               "operator": {
@@ -113,13 +132,13 @@
         },
         "options": {}
       },
-      "id": "23663d41-c3d1-4e03-90d1-10a84cf8adf2",
+      "id": "e0ba0fee-7924-4029-a5a8-7932d68140b8",
       "name": "Use Google Sheets?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        320,
-        300
+        300,
+        340
       ]
     },
     {
@@ -138,15 +157,17 @@
         },
         "options": {}
       },
-      "id": "bf4f51f5-d6be-422f-9dfd-3b51147c4c09",
+      "id": "676927a9-3eaa-482e-8119-b708bb1553cf",
       "name": "Fetch Google Sheet",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
       "position": [
-        580,
-        140
+        560,
+        180
       ],
-      "onError": "continueErrorOutput"
+      "onError": "continueErrorOutput",
+      "notes": "On error, falls through to the CSV path -- which logs a loud WARNING and flags every row.",
+      "notesInFlow": false
     },
     {
       "parameters": {
@@ -154,13 +175,13 @@
         "fileSelector": "={{ $('Load Config').first().json.csvFallbackPath }}",
         "options": {}
       },
-      "id": "c3ae6333-2582-477c-b8fb-369aaf905a9d",
+      "id": "e145c613-7951-448b-8729-24f3cd1d0758",
       "name": "Read CSV Fallback",
       "type": "n8n-nodes-base.readWriteFile",
       "typeVersion": 1,
       "position": [
-        580,
-        460
+        560,
+        520
       ]
     },
     {
@@ -169,41 +190,43 @@
         "binaryPropertyName": "data",
         "options": {}
       },
-      "id": "bc8b43c7-7ba4-4325-9b47-cb739221c1bc",
+      "id": "ddc91a8a-3362-440e-8dd8-b6752e2ca639",
       "name": "Parse CSV Fallback",
       "type": "n8n-nodes-base.extractFromFile",
       "typeVersion": 1,
       "position": [
-        840,
-        460
+        820,
+        520
       ]
     },
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const items = $input.all();\n\nreturn items.map((item) => {\n  const row = { ...item.json };\n  for (const key of ['customer_id', 'first_name', 'last_name', 'email', 'phone_e164', 'channel', 'template_id', 'merge_fields']) {\n    if (row[key] === undefined || row[key] === null) row[key] = '';\n    if (typeof row[key] === 'string') row[key] = row[key].trim();\n  }\n  row.opted_out = String(row.opted_out ?? '').toLowerCase();\n  row._source = 'csv_fallback';\n  return { json: row };\n});\n"
+        "jsCode": "const cfg = $('Load Config').first().json;\nconst items = $input.all();\n\n// This node is reached two ways:\n//   1. INPUT_SOURCE=csv        -- deliberate, the CSV *is* the configured source.\n//   2. INPUT_SOURCE=sheets     -- the Google Sheets read errored and n8n took the\n//                                 error output into this fallback path.\n// Case 2 is the dangerous one: without a loud signal the run looks completely\n// successful while quietly using stale sample data. Flag it on every row and shout\n// in the execution log. (console.warn is not redirected by n8n's Code sandbox --\n// only console.log is -- so the warning has to go through console.log to be seen.)\nconst fallbackUsed = cfg.inputSource === 'sheets';\n\nif (fallbackUsed) {\n  console.log('==================================================================');\n  console.log('WARNING: Google Sheets read failed, falling back to CSV');\n  console.log('  INPUT_SOURCE=sheets but the Fetch Google Sheet node errored.');\n  console.log('  Now reading: ' + cfg.csvFallbackPath);\n  console.log('  This data may be stale or unrelated to your real customer list.');\n  console.log('  Check the Fetch Google Sheet node output for the underlying error.');\n  console.log('==================================================================');\n}\n\nreturn items.map((item) => {\n  const row = { ...item.json };\n  for (const key of ['customer_id', 'first_name', 'last_name', 'email', 'phone_e164', 'channel', 'template_id', 'merge_fields']) {\n    if (row[key] === undefined || row[key] === null) row[key] = '';\n    if (typeof row[key] === 'string') row[key] = row[key].trim();\n  }\n  row.opted_out = String(row.opted_out ?? '').toLowerCase();\n  row._source = fallbackUsed ? 'csv_fallback_after_sheets_error' : 'csv_configured';\n  row._source_fallback_used = fallbackUsed;\n  return { json: row };\n});\n"
       },
-      "id": "69573e7a-6ab3-4787-9767-667836de44ab",
+      "id": "57969588-7bc9-43a9-9942-d93dd9e33c94",
       "name": "Normalize CSV Rows",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1100,
-        460
-      ]
+        1080,
+        520
+      ],
+      "notes": "Detects whether it was reached deliberately (INPUT_SOURCE=csv) or as a Sheets failure fallback.",
+      "notesInFlow": false
     },
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const items = $input.all();\n\nreturn items.map((item) => {\n  const row = { ...item.json };\n  for (const key of ['customer_id', 'first_name', 'last_name', 'email', 'phone_e164', 'channel', 'template_id', 'merge_fields']) {\n    if (row[key] === undefined || row[key] === null) row[key] = '';\n    if (typeof row[key] === 'string') row[key] = row[key].trim();\n  }\n  row.opted_out = String(row.opted_out ?? '').toLowerCase();\n  row._source = 'google_sheets';\n  return { json: row };\n});\n"
+        "jsCode": "const items = $input.all();\n\nreturn items.map((item) => {\n  const row = { ...item.json };\n  for (const key of ['customer_id', 'first_name', 'last_name', 'email', 'phone_e164', 'channel', 'template_id', 'merge_fields']) {\n    if (row[key] === undefined || row[key] === null) row[key] = '';\n    if (typeof row[key] === 'string') row[key] = row[key].trim();\n  }\n  row.opted_out = String(row.opted_out ?? '').toLowerCase();\n  row._source = 'google_sheets';\n  row._source_fallback_used = false;\n  return { json: row };\n});\n"
       },
-      "id": "44b2a301-5410-4221-a3b8-b04244837cea",
+      "id": "d44a7fff-0f25-4ddf-968c-626b06b5c087",
       "name": "Normalize Sheets Rows",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        840,
-        140
+        820,
+        180
       ]
     },
     {
@@ -211,42 +234,46 @@
         "mode": "append",
         "numberInputs": 2
       },
-      "id": "5e3f25f9-9f95-4fe8-8291-3bf2d15865b8",
+      "id": "6cbbbcab-ea01-4cdb-a070-ecfd17cb04f5",
       "name": "Merge Sources",
       "type": "n8n-nodes-base.merge",
       "typeVersion": 3,
       "position": [
-        1360,
-        300
+        1340,
+        340
       ]
     },
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const cfg = $('Load Config').first().json;\nconst items = $input.all();\n\n// E.164: leading +, first digit 1-9, up to 15 digits total.\nconst PHONE_RE = /^\\+[1-9]\\d{6,14}$/;\n\nreturn items.map((item) => {\n  const row = { ...item.json };\n  const errors = [];\n\n  if (!row.customer_id) errors.push('missing customer_id');\n  if (!row.channel || !['gmail', 'whatsapp', 'imessage'].includes(row.channel)) {\n    errors.push('invalid channel: ' + row.channel);\n  }\n  if (row.channel === 'gmail' && !row.email) {\n    errors.push('missing email for gmail channel');\n  }\n  if (row.channel === 'whatsapp' || row.channel === 'imessage') {\n    if (!row.phone_e164 || !PHONE_RE.test(row.phone_e164)) {\n      errors.push('missing/invalid phone_e164 (expected +<country><number>)');\n    }\n  }\n  if (!row.template_id) errors.push('missing template_id');\n\n  let mergeFields = {};\n  if (row.merge_fields) {\n    try {\n      mergeFields = typeof row.merge_fields === 'string' ? JSON.parse(row.merge_fields) : row.merge_fields;\n    } catch (e) {\n      errors.push('merge_fields is not valid JSON');\n    }\n  }\n\n  const optedOut = String(row.opted_out).toLowerCase() === 'true';\n  row._mergeFields = mergeFields;\n  row._campaignId = cfg.campaignId;\n\n  // opted_out short-circuits validation errors: it's a deliberate skip, not a data defect,\n  // and reporting it as \"skipped\" (not \"rejected\") keeps the two failure classes distinct downstream.\n  if (optedOut) {\n    row._status = 'skipped';\n    row._reason = 'opted_out';\n  } else if (errors.length) {\n    row._status = 'rejected';\n    row._reason = errors.join('; ');\n  } else {\n    row._status = 'valid';\n    row._reason = '';\n  }\n\n  return { json: row };\n});\n"
+        "jsCode": "const cfg = $('Load Config').first().json;\nconst items = $input.all();\n\n// E.164: leading +, first digit 1-9, up to 15 digits total.\nconst PHONE_RE = /^\\+[1-9]\\d{6,14}$/;\n\n// iMessage was dropped from the project. Rows still carrying channel=imessage are\n// rejected with a specific reason rather than a generic \"invalid channel\", so an old\n// customer list makes the cause obvious instead of looking like a typo.\nconst SUPPORTED_CHANNELS = ['gmail', 'whatsapp'];\nconst RETIRED_CHANNELS = ['imessage'];\n\nreturn items.map((item) => {\n  const row = { ...item.json };\n  const errors = [];\n\n  if (!row.customer_id) errors.push('missing customer_id');\n\n  if (RETIRED_CHANNELS.includes(row.channel)) {\n    errors.push('imessage no longer supported');\n  } else if (!row.channel || !SUPPORTED_CHANNELS.includes(row.channel)) {\n    errors.push('invalid channel: ' + row.channel);\n  }\n\n  if (row.channel === 'gmail' && !row.email) {\n    errors.push('missing email for gmail channel');\n  }\n  if (row.channel === 'whatsapp') {\n    if (!row.phone_e164 || !PHONE_RE.test(row.phone_e164)) {\n      errors.push('missing/invalid phone_e164 (expected +<country><number>)');\n    }\n  }\n  if (!row.template_id) errors.push('missing template_id');\n\n  let mergeFields = {};\n  if (row.merge_fields) {\n    try {\n      mergeFields = typeof row.merge_fields === 'string' ? JSON.parse(row.merge_fields) : row.merge_fields;\n    } catch (e) {\n      errors.push('merge_fields is not valid JSON');\n    }\n  }\n\n  const optedOut = String(row.opted_out).toLowerCase() === 'true';\n  row._mergeFields = mergeFields;\n  row._campaignId = cfg.campaignId;\n\n  // opted_out short-circuits validation errors: it's a deliberate skip, not a data defect,\n  // and reporting it as \"skipped\" (not \"rejected\") keeps the two failure classes distinct downstream.\n  if (optedOut) {\n    row._status = 'skipped';\n    row._reason = 'opted_out';\n  } else if (errors.length) {\n    row._status = 'rejected';\n    row._reason = errors.join('; ');\n  } else {\n    row._status = 'valid';\n    row._reason = '';\n  }\n\n  return { json: row };\n});\n"
       },
-      "id": "457c6187-59fa-4caf-9ddf-d48c366f4247",
+      "id": "cce242e5-934e-4d34-a233-e80de01116a6",
       "name": "Validate Rows",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1620,
-        300
-      ]
+        1600,
+        340
+      ],
+      "notes": "Channels: gmail, whatsapp. imessage -> rejected with \"imessage no longer supported\".",
+      "notesInFlow": false
     },
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const fs = require('fs');\nconst cfg = $('Load Config').first().json;\nconst items = $input.all();\n\n// sent-log.csv is the idempotency ledger: customer_id + campaign_id pairs that have\n// already been sent. It's only ever appended to by the live-send branches (added in\n// later stages) after a confirmed send -- this node only reads it.\nlet sentSet = new Set();\nif (fs.existsSync(cfg.sentLogPath)) {\n  const lines = fs.readFileSync(cfg.sentLogPath, 'utf8').split('\\n').filter(Boolean);\n  for (const line of lines.slice(1)) {\n    const cols = line.split(',');\n    const customerId = (cols[0] || '').replace(/^\"|\"$/g, '');\n    const campaignId = (cols[1] || '').replace(/^\"|\"$/g, '');\n    sentSet.add(customerId + ':' + campaignId);\n  }\n}\n\nlet sendableCount = 0;\n\nreturn items.map((item) => {\n  const row = { ...item.json };\n  if (row._status === 'valid') {\n    const key = row.customer_id + ':' + row._campaignId;\n    if (sentSet.has(key)) {\n      row._status = 'skipped';\n      row._reason = 'already_sent_this_campaign';\n    } else if (sendableCount >= cfg.maxBatchSize) {\n      row._status = 'skipped';\n      row._reason = 'batch_cap_exceeded (MAX_BATCH_SIZE=' + cfg.maxBatchSize + ')';\n    } else {\n      sendableCount++;\n    }\n  }\n  return { json: row };\n});\n"
+        "jsCode": "const fs = require('fs');\nconst cfg = $('Load Config').first().json;\nconst items = $input.all();\n\n// sent-log.csv is the idempotency ledger: customer_id + campaign_id pairs already sent.\n// It is appended to by the live-send branches immediately after each confirmed send\n// (see \"Record Gmail Success\"), so a crash mid-run still leaves an accurate record.\n// Only rows whose logged status is 'sent' count as already-delivered -- a logged\n// 'failed' row must remain retryable on a re-run.\nfunction parseCsvLine(line) {\n  const out = [];\n  let field = '';\n  let inQuotes = false;\n  for (let i = 0; i < line.length; i++) {\n    const c = line[i];\n    if (inQuotes) {\n      if (c === '\"') {\n        if (line[i + 1] === '\"') { field += '\"'; i++; }\n        else inQuotes = false;\n      } else field += c;\n    } else if (c === '\"') inQuotes = true;\n    else if (c === ',') { out.push(field); field = ''; }\n    else field += c;\n  }\n  out.push(field);\n  return out;\n}\n\nconst sentSet = new Set();\nif (fs.existsSync(cfg.sentLogPath)) {\n  const lines = fs.readFileSync(cfg.sentLogPath, 'utf8').split('\\n').filter((l) => l.trim());\n  // header: customer_id,campaign_id,channel,recipient,message_id,sent_at,status,error\n  for (const line of lines.slice(1)) {\n    const cols = parseCsvLine(line);\n    const customerId = cols[0] || '';\n    const campaignId = cols[1] || '';\n    const status = (cols[6] || '').toLowerCase();\n    if (status === 'sent') sentSet.add(customerId + ':' + campaignId);\n  }\n}\n\nlet sendableCount = 0;\n\nreturn items.map((item) => {\n  const row = { ...item.json };\n  if (row._status === 'valid') {\n    const key = row.customer_id + ':' + row._campaignId;\n    if (sentSet.has(key)) {\n      row._status = 'skipped';\n      row._reason = 'already_sent_this_campaign';\n    } else if (sendableCount >= cfg.maxBatchSize) {\n      row._status = 'skipped';\n      row._reason = 'batch_cap_exceeded (MAX_BATCH_SIZE=' + cfg.maxBatchSize + ')';\n    } else {\n      sendableCount++;\n    }\n  }\n  return { json: row };\n});\n"
       },
-      "id": "963a6c8b-adef-4288-bee6-b43fab3973d7",
+      "id": "77ec5d54-ae50-48c1-a826-cb8ac609444b",
       "name": "Check Idempotency & Batch Cap",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1880,
-        300
-      ]
+        1860,
+        340
+      ],
+      "notes": "Reads data/sent-log.csv. Only status=sent counts as delivered, so failed rows stay retryable.",
+      "notesInFlow": false
     },
     {
       "parameters": {
@@ -254,11 +281,12 @@
           "options": {
             "caseSensitive": true,
             "leftValue": "",
-            "typeValidation": "strict"
+            "typeValidation": "strict",
+            "version": 2
           },
           "conditions": [
             {
-              "id": "ae25c307-279a-4181-9549-398ed9b89049",
+              "id": "742bb14e-a6a5-4403-b2c0-90d53935b95f",
               "leftValue": "={{ $json._status }}",
               "rightValue": "valid",
               "operator": {
@@ -271,56 +299,60 @@
         },
         "options": {}
       },
-      "id": "d6fae8a2-72a4-4638-9200-66d101a4761c",
+      "id": "35831a58-cb9a-4ad9-8aa0-6270d7862ac5",
       "name": "Route: Sendable vs Not",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2140,
-        300
+        2120,
+        340
       ]
     },
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const fs = require('fs');\nconst path = require('path');\nconst cfg = $('Load Config').first().json;\nconst items = $input.all();\n\nconst dir = path.dirname(cfg.rejectsOutputPath);\nif (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });\n\nconst esc = (v) => '\"' + String(v ?? '').replace(/\"/g, '\"\"') + '\"';\n\nif (!fs.existsSync(cfg.rejectsOutputPath)) {\n  fs.writeFileSync(cfg.rejectsOutputPath, 'timestamp,customer_id,channel,status,reason,campaign_id\\n');\n}\n\nconst lines = items.map((item) => {\n  const r = item.json;\n  return [new Date().toISOString(), r.customer_id, r.channel, r._status, r._reason, r._campaignId].map(esc).join(',');\n});\n\nif (lines.length) fs.appendFileSync(cfg.rejectsOutputPath, lines.join('\\n') + '\\n');\n\nreturn items;\n"
+        "jsCode": "const fs = require('fs');\nconst path = require('path');\nconst cfg = $('Load Config').first().json;\nconst items = $input.all();\n\nconst dir = path.dirname(cfg.rejectsOutputPath);\nif (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });\n\nconst esc = (v) => '\"' + String(v ?? '').replace(/\"/g, '\"\"') + '\"';\n\nif (!fs.existsSync(cfg.rejectsOutputPath)) {\n  fs.writeFileSync(cfg.rejectsOutputPath, 'timestamp,customer_id,channel,status,reason,campaign_id\\n');\n}\n\nconst lines = items.map((item) => {\n  const r = item.json;\n  return [new Date().toISOString(), r.customer_id, r.channel, r._status, r._reason, r._campaignId].map(esc).join(',');\n});\n\nif (lines.length) fs.appendFileSync(cfg.rejectsOutputPath, lines.join('\\n') + '\\n');\n\n// Normalize onto the same shape the send branches emit, so Run Summary can treat\n// every inbound path identically instead of special-casing this one.\nreturn items.map((item) => {\n  const r = item.json;\n  return {\n    json: {\n      customer_id: r.customer_id,\n      channel: r.channel,\n      recipient: r.channel === 'gmail' ? r.email : r.phone_e164,\n      campaign_id: r._campaignId,\n      status: r._status,\n      reason: r._reason,\n      error: '',\n      message_id: '',\n      source_fallback_used: !!r._source_fallback_used,\n    },\n  };\n});\n"
       },
-      "id": "e6b3f298-4c81-4929-b70d-be914b46186a",
+      "id": "051dd312-cf71-4578-886f-c820215a2e3d",
       "name": "Format & Append Rejects Log",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2400,
+        2380,
         620
       ]
     },
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const cfg = $('Load Config').first().json;\nconst items = $input.all();\n\nreturn items.map((item) => {\n  const row = { ...item.json };\n  if (cfg.testRecipientMode) {\n    row._originalEmail = row.email;\n    row._originalPhone = row.phone_e164;\n    if (row.channel === 'gmail') {\n      row.email = cfg.testRecipientEmail;\n    } else {\n      row.phone_e164 = cfg.testRecipientPhone;\n    }\n  }\n  return { json: row };\n});\n"
+        "jsCode": "const cfg = $('Load Config').first().json;\nconst items = $input.all();\n\n// Runs before rendering, so the override is baked into the payload that BOTH the\n// dry-run preview and the live send branch consume -- there is no separate live-path\n// code that could miss it.\nif (cfg.testRecipientMode) {\n  console.log('TEST_RECIPIENT_MODE=true -- every message will be rerouted to ' + cfg.testRecipientEmail + ' / ' + cfg.testRecipientPhone);\n}\n\nreturn items.map((item) => {\n  const row = { ...item.json };\n  if (cfg.testRecipientMode) {\n    row._originalEmail = row.email;\n    row._originalPhone = row.phone_e164;\n    if (row.channel === 'gmail') {\n      row.email = cfg.testRecipientEmail;\n    } else {\n      row.phone_e164 = cfg.testRecipientPhone;\n    }\n  }\n  return { json: row };\n});\n"
       },
-      "id": "b9b1aee4-13bd-4154-8019-20fdb380c892",
+      "id": "84ef8bee-7395-46f7-9506-33ae99b5a97f",
       "name": "Apply Test-Recipient Override",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2400,
+        2380,
         180
-      ]
+      ],
+      "notes": "Runs before render, so the override applies to the live path as well as the preview.",
+      "notesInFlow": false
     },
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const fs = require('fs');\nconst path = require('path');\nconst cfg = $('Load Config').first().json;\nconst items = $input.all();\n\nconst CHANNEL_LIMITS = { gmail: 100000, whatsapp: 700, imessage: 300 };\n\nfunction loadTemplate(templateId) {\n  const file = path.join(cfg.templatesDir, templateId + '.json');\n  if (!fs.existsSync(file)) throw new Error('template not found: ' + file);\n  return JSON.parse(fs.readFileSync(file, 'utf8'));\n}\n\n// {{var}} substitution. Any placeholder left unresolved is reported in `missing` so the\n// caller can reject the row instead of sending \"Hi ,\".\nfunction renderHandlebars(str, vars) {\n  const missing = [];\n  const out = String(str || '').replace(/\\{\\{\\s*([\\w.]+)\\s*\\}\\}/g, (m, key) => {\n    const val = vars[key];\n    if (val === undefined || val === null || val === '') {\n      missing.push(key);\n      return m;\n    }\n    return String(val);\n  });\n  return { out, missing };\n}\n\nlet aiCache = {};\nif (cfg.personalizationMode === 'ai' && fs.existsSync(cfg.aiCachePath)) {\n  aiCache = JSON.parse(fs.readFileSync(cfg.aiCachePath, 'utf8'));\n}\nlet aiCacheDirty = false;\n\nconst results = [];\n\nfor (const item of items) {\n  const row = { ...item.json };\n\n  if (row._status !== 'valid') {\n    results.push({ json: row });\n    continue;\n  }\n\n  const vars = Object.assign(\n    { first_name: row.first_name, last_name: row.last_name, email: row.email, phone_e164: row.phone_e164 },\n    row._mergeFields || {}\n  );\n\n  let tmpl;\n  try {\n    tmpl = loadTemplate(row.template_id);\n  } catch (e) {\n    row._status = 'rejected';\n    row._reason = e.message;\n    results.push({ json: row });\n    continue;\n  }\n\n  const channelTmpl = tmpl[row.channel];\n  if (!channelTmpl) {\n    row._status = 'rejected';\n    row._reason = 'template ' + row.template_id + ' has no \"' + row.channel + '\" section';\n    results.push({ json: row });\n    continue;\n  }\n\n  let subject = '';\n  let body = '';\n  let failed = false;\n\n  if (cfg.personalizationMode === 'template') {\n    if (row.channel === 'gmail') {\n      const s = renderHandlebars(channelTmpl.subject, vars);\n      const b = renderHandlebars(channelTmpl.text, vars);\n      const missing = [...new Set([...s.missing, ...b.missing])];\n      if (missing.length) {\n        row._status = 'rejected';\n        row._reason = 'missing merge fields: ' + missing.join(', ');\n        failed = true;\n      } else {\n        subject = s.out;\n        body = b.out;\n        row._bodyHtml = channelTmpl.html ? renderHandlebars(channelTmpl.html, vars).out : '';\n      }\n    } else if (row.channel === 'whatsapp' && cfg.whatsappMode === 'template') {\n      // Meta requires pre-approved templates outside the 24h session window -- body params\n      // are positional, so we resolve them here and let the WhatsApp branch (added in\n      // Stage 3) POST them as an ordered array rather than free text.\n      const params = channelTmpl.body_params || [];\n      const values = params.map((k) => (vars[k] !== undefined && vars[k] !== null && vars[k] !== '' ? String(vars[k]) : null));\n      const missingIdx = values.findIndex((v) => v === null);\n      if (missingIdx !== -1) {\n        row._status = 'rejected';\n        row._reason = 'missing merge field for WhatsApp template param: ' + params[missingIdx];\n        failed = true;\n      } else {\n        row._waTemplateName = channelTmpl.template_name;\n        row._waLanguageCode = channelTmpl.language_code || 'en_US';\n        row._waBodyParams = values;\n        body = '[template: ' + channelTmpl.template_name + '] ' + values.join(' | ');\n      }\n    } else {\n      const raw = row.channel === 'whatsapp' ? channelTmpl.session_text : channelTmpl.text;\n      const b = renderHandlebars(raw, vars);\n      if (b.missing.length) {\n        row._status = 'rejected';\n        row._reason = 'missing merge fields: ' + b.missing.join(', ');\n        failed = true;\n      } else {\n        body = b.out;\n      }\n    }\n  } else {\n    // AI mode: cache by customer_id + template_id so re-running a batch doesn't\n    // regenerate (and re-bill) messages that were already produced.\n    const cacheKey = row.customer_id + ':' + row.template_id;\n    if (aiCache[cacheKey]) {\n      body = aiCache[cacheKey].body;\n      subject = aiCache[cacheKey].subject || '';\n    } else if (!cfg.anthropicApiKey) {\n      row._status = 'rejected';\n      row._reason = 'PERSONALIZATION_MODE=ai but ANTHROPIC_API_KEY is not set';\n      failed = true;\n    } else {\n      const brief = channelTmpl.text || channelTmpl.session_text || '';\n      const systemPrompt =\n        'You write short, personalized customer messages on behalf of a business. ' +\n        'Tone: warm, professional, concise. Never invent facts about the customer beyond what is given in the data below. ' +\n        'Do not exceed ' + CHANNEL_LIMITS[row.channel] + ' characters. Output only the message body text, no preamble, no quotation marks.';\n      const userPrompt =\n        'Brief / template intent:\\n' + brief + '\\n\\nCustomer data (JSON):\\n' + JSON.stringify(vars) + '\\n\\nChannel: ' + row.channel;\n\n      const resp = await $helpers.httpRequest({\n        method: 'POST',\n        url: 'https://api.anthropic.com/v1/messages',\n        headers: {\n          'x-api-key': cfg.anthropicApiKey,\n          'anthropic-version': '2023-06-01',\n          'content-type': 'application/json',\n        },\n        body: {\n          model: cfg.anthropicModel,\n          max_tokens: 400,\n          system: systemPrompt,\n          messages: [{ role: 'user', content: userPrompt }],\n        },\n        json: true,\n      });\n\n      body = ((resp && resp.content && resp.content[0] && resp.content[0].text) || '').trim();\n      subject = channelTmpl.subject ? renderHandlebars(channelTmpl.subject, vars).out : '';\n      aiCache[cacheKey] = { body, subject, generated_at: new Date().toISOString() };\n      aiCacheDirty = true;\n    }\n  }\n\n  if (!failed) {\n    row._status = 'ready';\n    row._subject = subject;\n    row._body = body;\n    row._overLimit = body.length > CHANNEL_LIMITS[row.channel];\n  }\n\n  results.push({ json: row });\n}\n\nif (aiCacheDirty) {\n  const dir = path.dirname(cfg.aiCachePath);\n  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });\n  fs.writeFileSync(cfg.aiCachePath, JSON.stringify(aiCache, null, 2));\n}\n\nreturn results;\n"
+        "jsCode": "const fs = require('fs');\nconst path = require('path');\nconst cfg = $('Load Config').first().json;\nconst items = $input.all();\n\nconst CHANNEL_LIMITS = { gmail: 100000, whatsapp: 700 };\n\nfunction loadTemplate(templateId) {\n  const file = path.join(cfg.templatesDir, templateId + '.json');\n  if (!fs.existsSync(file)) throw new Error('template not found: ' + file);\n  return JSON.parse(fs.readFileSync(file, 'utf8'));\n}\n\n// {{var}} substitution. Any placeholder left unresolved is reported in `missing` so the\n// caller can reject the row instead of sending \"Hi ,\".\nfunction renderHandlebars(str, vars) {\n  const missing = [];\n  const out = String(str || '').replace(/\\{\\{\\s*([\\w.]+)\\s*\\}\\}/g, (m, key) => {\n    const val = vars[key];\n    if (val === undefined || val === null || val === '') {\n      missing.push(key);\n      return m;\n    }\n    return String(val);\n  });\n  return { out, missing };\n}\n\n// The unsubscribe line is appended here, at render time, rather than in the Gmail\n// branch. That way the dry-run preview shows the exact bytes that will be sent --\n// footer included -- and the character count reflects reality.\nfunction withUnsubscribe(text) {\n  if (!cfg.unsubscribeUrl) return text;\n  return text + '\\n\\n---\\nDon\\'t want these emails? Unsubscribe: ' + cfg.unsubscribeUrl;\n}\n\nfunction withUnsubscribeHtml(html) {\n  if (!cfg.unsubscribeUrl || !html) return html;\n  return (\n    html +\n    '<hr><p style=\"font-size:12px;color:#666;\">Don\\'t want these emails? ' +\n    '<a href=\"' + cfg.unsubscribeUrl + '\">Unsubscribe</a></p>'\n  );\n}\n\nlet aiCache = {};\nif (cfg.personalizationMode === 'ai' && fs.existsSync(cfg.aiCachePath)) {\n  aiCache = JSON.parse(fs.readFileSync(cfg.aiCachePath, 'utf8'));\n}\nlet aiCacheDirty = false;\n\nconst results = [];\n\nfor (const item of items) {\n  const row = { ...item.json };\n\n  if (row._status !== 'valid') {\n    results.push({ json: row });\n    continue;\n  }\n\n  const vars = Object.assign(\n    { first_name: row.first_name, last_name: row.last_name, email: row.email, phone_e164: row.phone_e164 },\n    row._mergeFields || {}\n  );\n\n  let tmpl;\n  try {\n    tmpl = loadTemplate(row.template_id);\n  } catch (e) {\n    row._status = 'rejected';\n    row._reason = e.message;\n    results.push({ json: row });\n    continue;\n  }\n\n  const channelTmpl = tmpl[row.channel];\n  if (!channelTmpl) {\n    row._status = 'rejected';\n    row._reason = 'template ' + row.template_id + ' has no \"' + row.channel + '\" section';\n    results.push({ json: row });\n    continue;\n  }\n\n  let subject = '';\n  let body = '';\n  let bodyHtml = '';\n  let failed = false;\n\n  if (cfg.personalizationMode === 'template') {\n    if (row.channel === 'gmail') {\n      const s = renderHandlebars(channelTmpl.subject, vars);\n      const b = renderHandlebars(channelTmpl.text, vars);\n      const missing = [...new Set([...s.missing, ...b.missing])];\n      if (missing.length) {\n        row._status = 'rejected';\n        row._reason = 'missing merge fields: ' + missing.join(', ');\n        failed = true;\n      } else {\n        subject = s.out;\n        body = withUnsubscribe(b.out);\n        bodyHtml = channelTmpl.html ? withUnsubscribeHtml(renderHandlebars(channelTmpl.html, vars).out) : '';\n      }\n    } else if (row.channel === 'whatsapp' && cfg.whatsappMode === 'template') {\n      // Meta requires pre-approved templates outside the 24h session window -- body params\n      // are positional, so we resolve them here and let the WhatsApp branch (Stage 3)\n      // POST them as an ordered array rather than free text.\n      const params = channelTmpl.body_params || [];\n      const values = params.map((k) => (vars[k] !== undefined && vars[k] !== null && vars[k] !== '' ? String(vars[k]) : null));\n      const missingIdx = values.findIndex((v) => v === null);\n      if (missingIdx !== -1) {\n        row._status = 'rejected';\n        row._reason = 'missing merge field for WhatsApp template param: ' + params[missingIdx];\n        failed = true;\n      } else {\n        row._waTemplateName = channelTmpl.template_name;\n        row._waLanguageCode = channelTmpl.language_code || 'en_US';\n        row._waBodyParams = values;\n        body = '[template: ' + channelTmpl.template_name + '] ' + values.join(' | ');\n      }\n    } else {\n      const b = renderHandlebars(channelTmpl.session_text, vars);\n      if (b.missing.length) {\n        row._status = 'rejected';\n        row._reason = 'missing merge fields: ' + b.missing.join(', ');\n        failed = true;\n      } else {\n        body = b.out;\n      }\n    }\n  } else {\n    // AI mode: cache by customer_id + template_id so re-running a batch doesn't\n    // regenerate (and re-bill) messages that were already produced.\n    const cacheKey = row.customer_id + ':' + row.template_id;\n    if (aiCache[cacheKey]) {\n      body = aiCache[cacheKey].body;\n      subject = aiCache[cacheKey].subject || '';\n      bodyHtml = aiCache[cacheKey].bodyHtml || '';\n    } else if (!cfg.anthropicApiKey) {\n      row._status = 'rejected';\n      row._reason = 'PERSONALIZATION_MODE=ai but ANTHROPIC_API_KEY is not set';\n      failed = true;\n    } else {\n      const brief = channelTmpl.text || channelTmpl.session_text || '';\n      const systemPrompt =\n        'You write short, personalized customer messages on behalf of a business. ' +\n        'Tone: warm, professional, concise. Never invent facts about the customer beyond what is given in the data below. ' +\n        'Do not exceed ' + CHANNEL_LIMITS[row.channel] + ' characters. Output only the message body text, no preamble, no quotation marks.';\n      const userPrompt =\n        'Brief / template intent:\\n' + brief + '\\n\\nCustomer data (JSON):\\n' + JSON.stringify(vars) + '\\n\\nChannel: ' + row.channel;\n\n      // n8n's Code sandbox exposes the HTTP helper as `helpers` on the sandbox global;\n      // `this.helpers` resolves to the same object. There is no `$helpers` -- referencing\n      // it throws \"$helpers is not defined\", which is what broke AI mode in Stage 1.\n      const resp = await this.helpers.httpRequest({\n        method: 'POST',\n        url: 'https://api.anthropic.com/v1/messages',\n        headers: {\n          'x-api-key': cfg.anthropicApiKey,\n          'anthropic-version': '2023-06-01',\n          'content-type': 'application/json',\n        },\n        body: {\n          model: cfg.anthropicModel,\n          max_tokens: 400,\n          system: systemPrompt,\n          messages: [{ role: 'user', content: userPrompt }],\n        },\n        json: true,\n      });\n\n      const generated = ((resp && resp.content && resp.content[0] && resp.content[0].text) || '').trim();\n      subject = channelTmpl.subject ? renderHandlebars(channelTmpl.subject, vars).out : '';\n      // Cache the raw generation; the unsubscribe footer is appended after caching so\n      // changing UNSUBSCRIBE_URL doesn't require invalidating every cached message.\n      aiCache[cacheKey] = { body: generated, subject, bodyHtml: '', generated_at: new Date().toISOString() };\n      aiCacheDirty = true;\n      body = generated;\n    }\n\n    if (!failed && row.channel === 'gmail') {\n      body = withUnsubscribe(body);\n      bodyHtml = withUnsubscribeHtml(bodyHtml);\n    }\n  }\n\n  if (!failed) {\n    row._status = 'ready';\n    row._subject = subject;\n    row._body = body;\n    row._bodyHtml = bodyHtml;\n    row._overLimit = body.length > CHANNEL_LIMITS[row.channel];\n    if (row._overLimit) {\n      console.log(\n        'WARNING: ' + row.customer_id + ' (' + row.channel + ') body is ' + body.length +\n          ' chars, over the ' + CHANNEL_LIMITS[row.channel] + ' char limit for this channel.'\n      );\n    }\n  }\n\n  results.push({ json: row });\n}\n\nif (aiCacheDirty) {\n  const dir = path.dirname(cfg.aiCachePath);\n  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });\n  fs.writeFileSync(cfg.aiCachePath, JSON.stringify(aiCache, null, 2));\n}\n\nreturn results;\n"
       },
-      "id": "324ce0a9-4e83-433e-a232-f16eae54d97d",
+      "id": "d31c9185-cccc-4bf7-862c-ba1f0eb3fbf6",
       "name": "Render Personalization",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2660,
+        2640,
         180
-      ]
+      ],
+      "notes": "Appends the unsubscribe footer here so the preview shows exactly what will send.",
+      "notesInFlow": false
     },
     {
       "parameters": {
@@ -328,11 +360,12 @@
           "options": {
             "caseSensitive": true,
             "leftValue": "",
-            "typeValidation": "strict"
+            "typeValidation": "strict",
+            "version": 2
           },
           "conditions": [
             {
-              "id": "4a6fe985-f724-4428-bbb8-2107fa32fdfc",
+              "id": "b12966ab-000a-4899-b94e-22b27fc85b49",
               "leftValue": "={{ $json._status }}",
               "rightValue": "ready",
               "operator": {
@@ -345,28 +378,30 @@
         },
         "options": {}
       },
-      "id": "c78c57ad-e206-4386-b62f-5a95e829bc17",
+      "id": "1c1c5a2c-f0e9-4685-80d9-e80f631b19c5",
       "name": "Route: Rendered OK?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2920,
+        2900,
         180
       ]
     },
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const cfg = $('Load Config').first().json;\nconst items = $input.all();\n\nreturn items.map((item) => {\n  const r = item.json;\n  const recipient = r.channel === 'gmail' ? r.email : r.phone_e164;\n  return {\n    json: {\n      customer_id: r.customer_id,\n      first_name: r.first_name,\n      last_name: r.last_name,\n      channel: r.channel,\n      recipient,\n      template_id: r.template_id,\n      personalization_mode: cfg.personalizationMode,\n      subject: r._subject || '',\n      body: r._body || '',\n      body_char_count: (r._body || '').length,\n      over_channel_limit: !!r._overLimit,\n      whatsapp_template_name: r._waTemplateName || '',\n      whatsapp_body_params: r._waBodyParams ? JSON.stringify(r._waBodyParams) : '',\n      campaign_id: r._campaignId,\n      test_recipient_override: !!cfg.testRecipientMode,\n      status: 'DRY_RUN_PREVIEW',\n      rendered_at: new Date().toISOString(),\n    },\n  };\n});\n"
+        "jsCode": "const cfg = $('Load Config').first().json;\nconst items = $input.all();\n\n// Single flattened payload consumed by BOTH the dry-run preview and the live send\n// branches. Keeping one shape means the preview genuinely reflects what would be\n// sent -- there is no second, divergent mapping on the live path.\nreturn items.map((item) => {\n  const r = item.json;\n  const recipient = r.channel === 'gmail' ? r.email : r.phone_e164;\n  return {\n    json: {\n      customer_id: r.customer_id,\n      first_name: r.first_name,\n      last_name: r.last_name,\n      channel: r.channel,\n      recipient,\n      email: r.email,\n      phone_e164: r.phone_e164,\n      template_id: r.template_id,\n      personalization_mode: cfg.personalizationMode,\n      subject: r._subject || '',\n      body: r._body || '',\n      body_html: r._bodyHtml || '',\n      body_char_count: (r._body || '').length,\n      over_channel_limit: !!r._overLimit,\n      whatsapp_template_name: r._waTemplateName || '',\n      whatsapp_language_code: r._waLanguageCode || '',\n      whatsapp_body_params: r._waBodyParams ? JSON.stringify(r._waBodyParams) : '',\n      campaign_id: r._campaignId,\n      test_recipient_override: !!cfg.testRecipientMode,\n      original_recipient: cfg.testRecipientMode ? (r.channel === 'gmail' ? r._originalEmail : r._originalPhone) || '' : '',\n      source_fallback_used: !!r._source_fallback_used,\n      status: cfg.dryRun ? 'DRY_RUN_PREVIEW' : 'PENDING_SEND',\n      reason: '',\n      error: '',\n      message_id: '',\n      rendered_at: new Date().toISOString(),\n    },\n  };\n});\n"
       },
-      "id": "86cc95d8-1766-4b3d-89c5-c1cf3dff9289",
-      "name": "Build Preview Rows",
+      "id": "48f983bb-bdb3-4a9b-93f9-2116f841e37e",
+      "name": "Build Send Payload",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3180,
+        3160,
         60
-      ]
+      ],
+      "notes": "One flat shape consumed by BOTH the preview and the live send branch.",
+      "notesInFlow": false
     },
     {
       "parameters": {
@@ -374,11 +409,12 @@
           "options": {
             "caseSensitive": true,
             "leftValue": "",
-            "typeValidation": "strict"
+            "typeValidation": "strict",
+            "version": 2
           },
           "conditions": [
             {
-              "id": "854b832a-b951-47f9-b795-545b3a455692",
+              "id": "52dc9db7-2fff-4aba-bcf5-75b7d02bbd81",
               "leftValue": "={{ $('Load Config').first().json.dryRun }}",
               "rightValue": true,
               "operator": {
@@ -391,79 +427,361 @@
         },
         "options": {}
       },
-      "id": "96334f7e-35cb-4b60-907c-a04e3603f6a2",
+      "id": "7ed42f87-8322-479d-ad54-89a23f272fb3",
       "name": "Route: Dry Run?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        3440,
+        3420,
         60
       ]
     },
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const fs = require('fs');\nconst path = require('path');\nconst cfg = $('Load Config').first().json;\nconst items = $input.all();\n\nconst dir = path.dirname(cfg.previewOutputPath);\nif (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });\n\nconst esc = (v) => '\"' + String(v ?? '').replace(/\"/g, '\"\"') + '\"';\nconst header = 'rendered_at,customer_id,channel,recipient,template_id,personalization_mode,subject,body,body_char_count,over_channel_limit,campaign_id,test_recipient_override,status\\n';\n\nif (!fs.existsSync(cfg.previewOutputPath)) {\n  fs.writeFileSync(cfg.previewOutputPath, header);\n}\n\nconst lines = items.map((item) => {\n  const r = item.json;\n  return [r.rendered_at, r.customer_id, r.channel, r.recipient, r.template_id, r.personalization_mode, r.subject, r.body, r.body_char_count, r.over_channel_limit, r.campaign_id, r.test_recipient_override, r.status]\n    .map(esc)\n    .join(',');\n});\n\nif (lines.length) fs.appendFileSync(cfg.previewOutputPath, lines.join('\\n') + '\\n');\n\n// Print every rendered message to the execution log -- this is the \"always show me the\n// generated text before anything sends\" requirement, especially important for AI mode.\nconsole.log('Dry-run preview written for ' + items.length + ' row(s) -> ' + cfg.previewOutputPath);\nfor (const item of items) {\n  const r = item.json;\n  console.log('[DRY RUN] ' + r.channel + ' -> ' + r.recipient + ' :: ' + (r.subject ? r.subject + ' | ' : '') + r.body);\n}\n\nreturn items;\n"
+        "jsCode": "const fs = require('fs');\nconst path = require('path');\nconst cfg = $('Load Config').first().json;\nconst items = $input.all();\n\nconst dir = path.dirname(cfg.previewOutputPath);\nif (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });\n\nconst esc = (v) => '\"' + String(v ?? '').replace(/\"/g, '\"\"') + '\"';\nconst header =\n  'rendered_at,customer_id,channel,recipient,template_id,personalization_mode,subject,body,body_char_count,over_channel_limit,campaign_id,test_recipient_override,original_recipient,status\\n';\n\nif (!fs.existsSync(cfg.previewOutputPath)) {\n  fs.writeFileSync(cfg.previewOutputPath, header);\n}\n\nconst lines = items.map((item) => {\n  const r = item.json;\n  return [r.rendered_at, r.customer_id, r.channel, r.recipient, r.template_id, r.personalization_mode, r.subject, r.body, r.body_char_count, r.over_channel_limit, r.campaign_id, r.test_recipient_override, r.original_recipient, r.status]\n    .map(esc)\n    .join(',');\n});\n\nif (lines.length) fs.appendFileSync(cfg.previewOutputPath, lines.join('\\n') + '\\n');\n\n// Print every rendered message to the execution log -- this is the \"always show me the\n// generated text before anything sends\" requirement, especially important for AI mode.\nconsole.log('Dry-run preview written for ' + items.length + ' row(s) -> ' + cfg.previewOutputPath);\nfor (const item of items) {\n  const r = item.json;\n  const routed = r.test_recipient_override ? ' (rerouted from ' + r.original_recipient + ')' : '';\n  console.log('[DRY RUN] ' + r.channel + ' -> ' + r.recipient + routed + ' :: ' + (r.subject ? r.subject + ' | ' : '') + r.body);\n}\n\nreturn items.map((item) => ({ json: { ...item.json, status: 'dry_run_preview' } }));\n"
       },
-      "id": "52b893bc-8b6e-40d4-8698-c6a8fe79391e",
+      "id": "ce29b335-9a96-435d-a769-b14ed746d613",
       "name": "Append Preview Output",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3700,
+        3680,
         -60
       ]
     },
     {
       "parameters": {},
-      "id": "766d6faf-73ef-46c3-b28c-e36d9e4b790d",
+      "id": "e6616ff9-0d13-46f0-925d-4b081aa7a0bb",
       "name": "Dry Run Complete",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        3960,
+        3940,
         -60
       ]
     },
     {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "dd07b2ea-324b-4654-a24f-c57eaabec532",
+                    "leftValue": "={{ $json.channel }}",
+                    "rightValue": "gmail",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "gmail"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "b39f5521-81c8-42ad-a226-1839a1f19195",
+                    "leftValue": "={{ $json.channel }}",
+                    "rightValue": "whatsapp",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "whatsapp"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "de9356d8-e999-4dab-ab66-e366cc9ef130",
+      "name": "Switch: Channel Router",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        3680,
+        340
+      ],
+      "notes": "Live path only. Unmatched channels drop here -- validation already rejects them upstream.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const fs = require('fs');\nconst cfg = $('Load Config').first().json;\nconst items = $input.all();\n\n// Gmail's own per-day send quota is the real constraint; GMAIL_DAILY_CAP keeps us\n// well under it. \"Today\" is measured in the n8n host's local timezone, which is not\n// the same boundary Google uses (a rolling 24h window) -- deliberately conservative.\nfunction parseCsvLine(line) {\n  const out = [];\n  let field = '';\n  let inQuotes = false;\n  for (let i = 0; i < line.length; i++) {\n    const c = line[i];\n    if (inQuotes) {\n      if (c === '\"') {\n        if (line[i + 1] === '\"') { field += '\"'; i++; }\n        else inQuotes = false;\n      } else field += c;\n    } else if (c === '\"') inQuotes = true;\n    else if (c === ',') { out.push(field); field = ''; }\n    else field += c;\n  }\n  out.push(field);\n  return out;\n}\n\nconst todayPrefix = new Date().toISOString().slice(0, 10);\nlet sentToday = 0;\n\nif (fs.existsSync(cfg.sentLogPath)) {\n  const lines = fs.readFileSync(cfg.sentLogPath, 'utf8').split('\\n').filter((l) => l.trim());\n  for (const line of lines.slice(1)) {\n    const cols = parseCsvLine(line);\n    const channel = cols[2] || '';\n    const sentAt = cols[5] || '';\n    const status = (cols[6] || '').toLowerCase();\n    if (channel === 'gmail' && status === 'sent' && sentAt.startsWith(todayPrefix)) sentToday++;\n  }\n}\n\nconst remaining = Math.max(0, cfg.gmailDailyCap - sentToday);\nlet allowed = 0;\nlet deferred = 0;\n\nconst out = items.map((item) => {\n  const row = { ...item.json };\n  if (allowed < remaining) {\n    allowed++;\n    row.status = 'PENDING_SEND';\n  } else {\n    deferred++;\n    row.status = 'skipped';\n    row.reason = 'daily_cap_reached';\n  }\n  return { json: row };\n});\n\nconsole.log(\n  'Gmail daily cap check: ' + sentToday + ' already sent today, cap is ' + cfg.gmailDailyCap +\n    ' (' + remaining + ' remaining). This batch: ' + allowed + ' will send, ' + deferred + ' deferred.'\n);\nif (deferred > 0) {\n  console.log('WARNING: ' + deferred + ' row(s) skipped with reason daily_cap_reached. Re-run tomorrow or raise GMAIL_DAILY_CAP.');\n}\n\nreturn out;\n"
+      },
+      "id": "976b2912-6e9e-48fa-a6c4-b759559e9626",
+      "name": "Check Gmail Daily Cap",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3940,
+        220
+      ],
+      "notes": "Counts today's gmail sends in sent-log.csv; marks the overflow skipped/daily_cap_reached.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "59a5840f-92ca-4b36-9ee3-e8e8f2329141",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "PENDING_SEND",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "cb9e7a5b-30c0-4f04-a7e8-0fa7ec255d4a",
+      "name": "Route: Within Daily Cap?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4200,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {
+          "reset": false
+        }
+      },
+      "id": "cb79386c-524d-4be4-8d7e-9e0e462fe333",
+      "name": "Loop Over Items",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        4460,
+        220
+      ],
+      "notes": "Batch size 1: one email per iteration, so the Wait node actually spaces sends.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $json.recipient }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "={{ $json.body_html ? \"html\" : \"text\" }}",
+        "message": "={{ $json.body_html ? $json.body_html : $json.body }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "={{ $('Load Config').first().json.gmailSenderName }}"
+        }
+      },
+      "id": "5ca61d29-8ea0-4c4c-8e1e-c10356ca6cc0",
+      "name": "Gmail: Send Message",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        4720,
+        220
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "gmail-account-placeholder",
+          "name": "Gmail account"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "alwaysOutputData": false,
+      "notes": "appendAttribution:false suppresses n8n's \"sent automatically with n8n\" footer. Continues on error into the retry classifier.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const fs = require('fs');\nconst path = require('path');\nconst cfg = $('Load Config').first().json;\n\n// The row currently in flight. Loop Over Items runs with batch size 1, so its single\n// output item is authoritative -- more reliable than reading the Gmail node's response\n// item, which carries the API payload rather than our customer fields.\nconst row = $('Loop Over Items').first().json;\nconst gmailResponse = $input.first().json || {};\n\nconst dir = path.dirname(cfg.sentLogPath);\nif (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });\n\nconst esc = (v) => '\"' + String(v ?? '').replace(/\"/g, '\"\"') + '\"';\nconst HEADER = 'customer_id,campaign_id,channel,recipient,message_id,sent_at,status,error\\n';\n\nif (!fs.existsSync(cfg.sentLogPath)) fs.writeFileSync(cfg.sentLogPath, HEADER);\n\nconst sentAt = new Date().toISOString();\nconst messageId = gmailResponse.id || '';\n\n// appendFileSync per row, immediately after the send is confirmed. If the run dies on\n// the next row, the ledger already reflects exactly what left the building -- which is\n// what makes a re-run safe rather than a double-send.\nfs.appendFileSync(\n  cfg.sentLogPath,\n  [row.customer_id, row.campaign_id, 'gmail', row.recipient, messageId, sentAt, 'sent', ''].map(esc).join(',') + '\\n'\n);\n\n// Clear the retry counter now that this customer succeeded.\nconst staticData = $getWorkflowStaticData('global');\nif (staticData.gmailAttempts) delete staticData.gmailAttempts[row.customer_id];\n\nconsole.log('SENT gmail -> ' + row.recipient + ' (customer ' + row.customer_id + ', message ' + messageId + ')');\n\nreturn [\n  {\n    json: {\n      ...row,\n      status: 'sent',\n      message_id: messageId,\n      sent_at: sentAt,\n      error: '',\n      reason: '',\n    },\n  },\n];\n"
+      },
+      "id": "ecf9df01-3c68-4a88-b477-e09a9712c6c8",
+      "name": "Record Gmail Success",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4980,
+        120
+      ],
+      "notes": "Appends to data/sent-log.csv IMMEDIATELY per row. This is the idempotency ledger write.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cfg = $('Load Config').first().json;\n\n// Batch size 1, so the in-flight row is unambiguous.\nconst row = $('Loop Over Items').first().json;\nconst errItem = $input.first().json || {};\n\n// n8n merges the failing node's input json into the error-output item, so the error\n// text can appear in a few shapes depending on how the node surfaced it.\nconst rawError = errItem.error || errItem.message || {};\nconst errObj = typeof rawError === 'object' && rawError !== null ? rawError : { message: String(rawError) };\nconst errorMessage = String(errObj.message || errObj.description || rawError || 'unknown Gmail error');\n\n// Dig the HTTP status out of wherever it landed. If no status is discoverable we treat\n// it as retryable-transport (connection reset, DNS blip) rather than a 4xx, because a\n// genuine 4xx from the Gmail API always carries a status.\nlet statusCode =\n  errObj.httpCode || errObj.statusCode || errObj.status || errItem.statusCode || errItem.httpCode || null;\nif (typeof statusCode === 'string') statusCode = parseInt(statusCode, 10);\nif (!statusCode || Number.isNaN(statusCode)) {\n  const m = errorMessage.match(/\\b(4\\d{2}|5\\d{2})\\b/);\n  statusCode = m ? parseInt(m[1], 10) : null;\n}\n\nconst isRateLimited =\n  statusCode === 429 ||\n  /rate.?limit|too many requests|quota|userRateLimitExceeded|backendError/i.test(errorMessage);\nconst isServerError = statusCode !== null && statusCode >= 500 && statusCode <= 599;\nconst isClientError = statusCode !== null && statusCode >= 400 && statusCode <= 499 && statusCode !== 429;\n\n// Never retry a 4xx: a malformed address or a revoked token will not fix itself, and\n// retrying just burns quota and delays the rest of the batch.\nconst retryable = !isClientError && (isServerError || isRateLimited || statusCode === null);\n\n// Attempt bookkeeping lives in workflow static data rather than on the item, so it\n// survives the trip through the Gmail node's error output regardless of how n8n\n// merges item json on that path. Load Config resets this map at the start of each run.\nconst staticData = $getWorkflowStaticData('global');\nstaticData.gmailAttempts = staticData.gmailAttempts || {};\nconst attempt = (staticData.gmailAttempts[row.customer_id] || 0) + 1;\nstaticData.gmailAttempts[row.customer_id] = attempt;\n\nconst BACKOFF_SECONDS = [2, 8, 30];\nconst maxAttempts = BACKOFF_SECONDS.length;\nconst willRetry = retryable && attempt <= maxAttempts;\nconst retryDelaySeconds = willRetry ? BACKOFF_SECONDS[attempt - 1] : 0;\n\nconsole.log(\n  'Gmail send failed for ' + row.customer_id + ' (' + row.recipient + '): [' + (statusCode || 'no status') + '] ' + errorMessage +\n    ' | attempt ' + attempt + '/' + maxAttempts + ' | ' +\n    (willRetry ? 'retrying in ' + retryDelaySeconds + 's' : retryable ? 'retries exhausted, giving up' : 'not retryable (4xx), giving up')\n);\n\nreturn [\n  {\n    json: {\n      ...row,\n      status: willRetry ? 'retrying' : 'failed',\n      error: errorMessage,\n      error_status_code: statusCode,\n      _gmailAttempt: attempt,\n      _willRetry: willRetry,\n      _retryDelaySeconds: retryDelaySeconds,\n      _retryClass: isClientError ? 'client_error_no_retry' : isRateLimited ? 'rate_limited' : isServerError ? 'server_error' : 'transport_error',\n    },\n  },\n];\n"
+      },
+      "id": "c5e6451c-3c44-41ae-87f5-73db92f01eed",
+      "name": "Classify Gmail Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4980,
+        380
+      ],
+      "notes": "Decides retryable (5xx / 429 / transport) vs terminal (4xx). Tracks attempts in static data.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4e46057d-1e2d-49d4-b426-795c75811de4",
+              "leftValue": "={{ $json._willRetry }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "59636eb8-e88f-4858-af5c-49aa4e1c7e8c",
+      "name": "Route: Retry?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5240,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "amount": "={{ $json._retryDelaySeconds }}",
+        "unit": "seconds"
+      },
+      "id": "7d61977a-6024-461a-8120-b07d5ed4fabd",
+      "name": "Wait: Retry Backoff",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        5500,
+        300
+      ],
+      "notes": "Exponential: 2s, 8s, 30s. Feeds back into the Gmail node for another attempt.",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const fs = require('fs');\nconst path = require('path');\nconst cfg = $('Load Config').first().json;\nconst items = $input.all();\n\nconst dir = path.dirname(cfg.sentLogPath);\nif (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });\n\nconst esc = (v) => '\"' + String(v ?? '').replace(/\"/g, '\"\"') + '\"';\nconst HEADER = 'customer_id,campaign_id,channel,recipient,message_id,sent_at,status,error\\n';\n\nif (!fs.existsSync(cfg.sentLogPath)) fs.writeFileSync(cfg.sentLogPath, HEADER);\n\n// Failures are logged with status=failed. The idempotency check only treats\n// status=sent as \"already delivered\", so a failed row stays eligible on a re-run\n// instead of being silently skipped forever.\nreturn items.map((item) => {\n  const r = item.json;\n  const failedAt = new Date().toISOString();\n  fs.appendFileSync(\n    cfg.sentLogPath,\n    [r.customer_id, r.campaign_id, 'gmail', r.recipient, '', failedAt, 'failed', r.error].map(esc).join(',') + '\\n'\n  );\n  console.log('FAILED gmail -> ' + r.recipient + ' (customer ' + r.customer_id + '): ' + r.error);\n  return { json: { ...r, status: 'failed', sent_at: failedAt } };\n});\n"
+      },
+      "id": "3fe16ae5-7648-4739-bfeb-ead2764714e2",
+      "name": "Record Gmail Failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5500,
+        480
+      ],
+      "notes": "Logs status=failed to sent-log.csv so a re-run can retry it (only status=sent blocks a resend).",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "amount": "={{ ( $('Load Config').first().json.gmailDelayMs + Math.floor(Math.random() * (2 * $('Load Config').first().json.gmailJitterMs + 1)) - $('Load Config').first().json.gmailJitterMs ) / 1000 }}",
+        "unit": "seconds"
+      },
+      "id": "5aa38504-a0c7-4ac0-93be-619963e7098d",
+      "name": "Wait: Throttle",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        5240,
+        120
+      ],
+      "notes": "GMAIL_DELAY_MS +/- GMAIL_JITTER_MS, randomized per send. Default 3000ms +/- 1000ms.",
+      "notesInFlow": false
+    },
+    {
       "parameters": {},
-      "id": "d62479c1-dbe1-4f36-9d90-6d077f895040",
-      "name": "Live Sending Disabled",
+      "id": "73a534b1-0caa-484e-b719-1bd6953423e1",
+      "name": "WhatsApp -- Stage 3",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        3700,
-        300
+        3940,
+        620
       ],
-      "notes": "DRY_RUN=false but no send nodes are wired yet -- added in Stages 2-4."
+      "notes": "Stage 3 lands the Meta Cloud API template send here.",
+      "notesInFlow": false
     },
     {
       "parameters": {
         "mode": "append",
-        "numberInputs": 2
+        "numberInputs": 5
       },
-      "id": "714121dc-a388-40fa-9698-3bde0ceca1be",
+      "id": "d6dd55ab-b991-478a-a415-69a9ae68175f",
       "name": "Merge For Summary",
       "type": "n8n-nodes-base.merge",
       "typeVersion": 3,
       "position": [
-        4220,
-        300
+        5900,
+        620
       ]
     },
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const items = $input.all();\n\nconst byStatus = {};\nconst byChannel = {};\nconst failures = [];\n\nfor (const item of items) {\n  const r = item.json;\n  const status = r.status || r._status || 'unknown';\n  byStatus[status] = (byStatus[status] || 0) + 1;\n  if (r.channel) byChannel[r.channel] = (byChannel[r.channel] || 0) + 1;\n  if (r._status === 'rejected' || r._status === 'skipped') {\n    failures.push({ customer_id: r.customer_id, channel: r.channel, status: r._status, reason: r._reason });\n  }\n}\n\nconst summary = {\n  run_at: new Date().toISOString(),\n  total_rows: items.length,\n  by_status: byStatus,\n  by_channel: byChannel,\n  failures,\n};\n\nconsole.log('Run summary:', JSON.stringify(summary, null, 2));\n\nreturn [{ json: summary }];\n"
+        "jsCode": "const cfg = $('Load Config').first().json;\nconst items = $input.all();\n\nconst byStatus = {};\nconst byChannel = {};\nconst failures = [];\nconst skips = [];\nlet fallbackUsed = false;\n\nfor (const item of items) {\n  const r = item.json || {};\n  const status = String(r.status || 'unknown').toLowerCase();\n  byStatus[status] = (byStatus[status] || 0) + 1;\n\n  const channel = r.channel || 'unknown';\n  byChannel[channel] = byChannel[channel] || { sent: 0, failed: 0, skipped: 0, rejected: 0, other: 0 };\n  if (byChannel[channel][status] !== undefined) byChannel[channel][status]++;\n  else byChannel[channel].other++;\n\n  if (r.source_fallback_used) fallbackUsed = true;\n\n  if (status === 'failed') {\n    failures.push({ customer_id: r.customer_id, channel, recipient: r.recipient, error: r.error || r.reason || 'unknown' });\n  } else if (status === 'skipped' || status === 'rejected') {\n    skips.push({ customer_id: r.customer_id, channel, status, reason: r.reason || '' });\n  }\n}\n\nconst counts = {\n  sent: byStatus.sent || 0,\n  failed: byStatus.failed || 0,\n  skipped: byStatus.skipped || 0,\n  rejected: byStatus.rejected || 0,\n  dry_run_preview: byStatus.dry_run_preview || 0,\n};\n\nconst pad = (s, n) => String(s).padEnd(n);\nconst lines = [];\nlines.push('================ RUN SUMMARY ================');\nlines.push('Campaign:   ' + cfg.campaignId);\nlines.push('Mode:       ' + (cfg.dryRun ? 'DRY RUN (nothing sent)' : 'LIVE'));\nif (cfg.testRecipientMode) lines.push('TEST MODE:  all messages rerouted to ' + cfg.testRecipientEmail);\nlines.push('Run at:     ' + new Date().toISOString());\nlines.push('Total rows: ' + items.length);\nlines.push('');\nlines.push('--- Totals ---');\nlines.push('  sent:      ' + counts.sent);\nlines.push('  failed:    ' + counts.failed);\nlines.push('  skipped:   ' + counts.skipped);\nlines.push('  rejected:  ' + counts.rejected);\nif (counts.dry_run_preview) lines.push('  previewed: ' + counts.dry_run_preview);\nlines.push('');\nlines.push('--- Per channel ---');\nfor (const [ch, c] of Object.entries(byChannel)) {\n  lines.push(\n    '  ' + pad(ch, 10) + 'sent=' + c.sent + '  failed=' + c.failed + '  skipped=' + c.skipped + '  rejected=' + c.rejected + (c.other ? '  other=' + c.other : '')\n  );\n}\n\nif (fallbackUsed) {\n  lines.push('');\n  lines.push('!!! WARNING: CSV FALLBACK WAS USED !!!');\n  lines.push('  INPUT_SOURCE=sheets but the Google Sheets read failed, so this run used');\n  lines.push('  ' + cfg.csvFallbackPath + ' instead. The data above may not reflect your real list.');\n}\n\nif (failures.length) {\n  lines.push('');\n  lines.push('--- Failures (' + failures.length + ') ---');\n  for (const f of failures) lines.push('  ' + pad(f.customer_id, 14) + pad(f.channel, 10) + (f.recipient || '') + ' :: ' + f.error);\n}\n\nif (skips.length) {\n  lines.push('');\n  lines.push('--- Skipped / rejected (' + skips.length + ') ---');\n  for (const s of skips) lines.push('  ' + pad(s.customer_id || '(no id)', 14) + pad(s.channel, 10) + pad(s.status, 10) + s.reason);\n}\n\nlines.push('============================================');\n\nconst report = lines.join('\\n');\nconsole.log(report);\n\n// Optional Slack post. Uses the same verified sandbox HTTP helper as AI mode; a Slack\n// outage must not fail an otherwise-successful send run, so this is best-effort.\nlet slackPosted = false;\nlet slackError = '';\nif (cfg.slackWebhookUrl) {\n  try {\n    await this.helpers.httpRequest({\n      method: 'POST',\n      url: cfg.slackWebhookUrl,\n      headers: { 'content-type': 'application/json' },\n      body: { text: '```' + report + '```' },\n      json: true,\n    });\n    slackPosted = true;\n  } catch (e) {\n    slackError = e.message || String(e);\n    console.log('WARNING: failed to post summary to Slack: ' + slackError);\n  }\n}\n\nreturn [\n  {\n    json: {\n      run_at: new Date().toISOString(),\n      campaign_id: cfg.campaignId,\n      dry_run: cfg.dryRun,\n      test_recipient_mode: cfg.testRecipientMode,\n      total_rows: items.length,\n      counts,\n      by_channel: byChannel,\n      failures,\n      skipped: skips,\n      source_fallback_used: fallbackUsed,\n      slack_posted: slackPosted,\n      slack_error: slackError,\n      report_text: report,\n    },\n  },\n];\n"
       },
-      "id": "9148ed11-2263-40b9-8e29-a0ec1becd28b",
+      "id": "4999bc96-3dff-46e7-bbff-f0c5420867b2",
       "name": "Run Summary",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        4480,
-        300
-      ]
+        6160,
+        620
+      ],
+      "notes": "Readable report + optional Slack post via SLACK_WEBHOOK_URL.",
+      "notesInFlow": false
     }
   ],
   "connections": {
@@ -646,7 +964,7 @@
       "main": [
         [
           {
-            "node": "Build Preview Rows",
+            "node": "Build Send Payload",
             "type": "main",
             "index": 0
           }
@@ -660,7 +978,7 @@
         ]
       ]
     },
-    "Build Preview Rows": {
+    "Build Send Payload": {
       "main": [
         [
           {
@@ -682,7 +1000,7 @@
         ],
         [
           {
-            "node": "Live Sending Disabled",
+            "node": "Switch: Channel Router",
             "type": "main",
             "index": 0
           }
@@ -705,13 +1023,169 @@
         ]
       ]
     },
-    "Live Sending Disabled": {
+    "Switch: Channel Router": {
+      "main": [
+        [
+          {
+            "node": "Check Gmail Daily Cap",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "WhatsApp -- Stage 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Gmail Daily Cap": {
+      "main": [
+        [
+          {
+            "node": "Route: Within Daily Cap?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route: Within Daily Cap?": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Merge For Summary",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
       "main": [
         [
           {
             "node": "Merge For Summary",
             "type": "main",
-            "index": 1
+            "index": 2
+          }
+        ],
+        [
+          {
+            "node": "Gmail: Send Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail: Send Message": {
+      "main": [
+        [
+          {
+            "node": "Record Gmail Success",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Classify Gmail Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Gmail Success": {
+      "main": [
+        [
+          {
+            "node": "Wait: Throttle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait: Throttle": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Gmail Error": {
+      "main": [
+        [
+          {
+            "node": "Route: Retry?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route: Retry?": {
+      "main": [
+        [
+          {
+            "node": "Wait: Retry Backoff",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record Gmail Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait: Retry Backoff": {
+      "main": [
+        [
+          {
+            "node": "Gmail: Send Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Gmail Failure": {
+      "main": [
+        [
+          {
+            "node": "Wait: Throttle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WhatsApp -- Stage 3": {
+      "main": [
+        [
+          {
+            "node": "Merge For Summary",
+            "type": "main",
+            "index": 4
           }
         ]
       ]

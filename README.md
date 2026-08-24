@@ -1,82 +1,98 @@
 # Customer Messaging Automation (n8n, self-hosted)
 
 Reads a customer list, personalizes a message per customer, and routes it out over
-their preferred channel — Gmail, WhatsApp, or iMessage — with validation, dry-run
-preview, idempotency, and rate limiting built in.
+their preferred channel — **Gmail or WhatsApp** — with validation, dry-run preview,
+idempotency, throttling, and retry handling built in.
 
-**Status: Stage 1 only.** This first drop covers ingestion, validation, personalization,
-and dry-run preview — **no channel actually sends yet.** That's intentional: the build
-order below is designed so you can test each stage before the next one is wired in.
-See [Build order & what's next](#build-order--whats-next).
+**Status: Stage 2.** Gmail sends live. WhatsApp is routed but not yet built (Stage 3).
+
+> **Scope change:** iMessage has been dropped from this project. Rows with
+> `channel=imessage` are now **rejected** with the reason `imessage no longer supported`
+> rather than silently ignored, so an older customer list makes the cause obvious. No
+> bridge is built and none is planned.
 
 ## Read this before you start: lead-time items
 
-Two things in later stages have external approval lead time. Start them now if you want
-Stage 3 / Stage 4 ready when you get there:
-
-- **WhatsApp Cloud API (Stage 3).** Sending template messages (the default, required
-  outside a 24h customer-reply window) requires a Meta Business Account, a verified
-  phone number, and **Meta's review/approval of each message template** — typically
-  hours to a couple of days, but can be longer. If you want to raise your messaging
-  tier or use a custom display name, **Meta Business Verification** is a separate
-  process that can take 1-2+ weeks. Start the Meta Business + WhatsApp Business
-  Platform setup at [business.facebook.com](https://business.facebook.com) now if
-  Stage 3 matters on a deadline.
-- **iMessage bridge (Stage 4).** The Mac running the bridge needs **Full Disk Access**
-  and **Automation** permission granted (System Settings → Privacy & Security) to
-  whatever process runs the Node/Python server and to Terminal/`osascript`, plus the
-  machine needs to stay awake and signed into iMessage continuously. This is a local
-  permission grant (minutes, not days) but it's easy to forget you need a dedicated
-  always-on Mac for this — plan for the hardware, not just the permission.
-- **Gmail (Stage 2), minor note.** The `gmail.send` OAuth scope is a "restricted"
-  scope. For sending from your own account with yourself as a test user, no Google
-  verification is needed. If you ever want this OAuth client published for other
-  users, Google's verification process applies — not a concern for a personal/internal
-  tool, flagging it so it doesn't surprise you later.
+- **Gmail OAuth (Stage 2, needed now).** The `gmail.send` scope is a Google "restricted"
+  scope. Sending from your own account with yourself as a test user needs **no Google
+  verification** — that's the setup below. Verification only applies if you ever publish
+  the OAuth client for other users. No lead time for your use case.
+- **WhatsApp Cloud API (Stage 3).** Template messages — required outside a 24h
+  customer-reply window — need a Meta Business Account, a verified phone number, and
+  **Meta's approval of each message template** (hours to a few days). Raising your
+  messaging tier or using a custom display name additionally needs **Meta Business
+  Verification**, which can take 1-2+ weeks. Start at
+  [business.facebook.com](https://business.facebook.com) now if Stage 3 is on a deadline.
 
 ## Architecture
 
 ```
 Google Sheet (primary) ─┐
-                         ├─→ Merge → Validate → Idempotency/Batch-cap → [valid?]
-CSV fallback (on error) ─┘                                                 │
-                                                                    ┌───────┴───────┐
-                                                                  valid          rejected/
-                                                                    │            skipped/opted-out
-                                                          Test-recipient override    │
-                                                                    │                ▼
-                                                          Personalize (template/AI)  rejects-log.csv
-                                                                    │
-                                                          [dry run?] ── true → preview-output.csv
-                                                                    └── false → Gmail / WhatsApp /
-                                                                                 iMessage (Stages 2-4)
+                        ├─→ Merge → Validate → Idempotency/Batch-cap → [valid?]
+CSV fallback (on error) ─┘                                                │
+   ↑ logs a loud WARNING                                          ┌───────┴───────┐
+     + flags every row                                          valid          rejected /
+                                                                  │            skipped / opted-out
+                                                     Test-recipient override        │
+                                                                  │                 ▼
+                                                     Personalize (template | AI)  rejects-log.csv
+                                                     + unsubscribe footer
+                                                                  │
+                                                       Build Send Payload
+                                                                  │
+                                                          [DRY_RUN?] ── true → preview-output.csv
+                                                                  │
+                                                                false
+                                                                  ▼
+                                                     Switch on channel
+                                                       ├── gmail → daily cap → Loop (batch 1)
+                                                       │              → Gmail send
+                                                       │                 ├ ok   → sent-log.csv → Wait(jitter) ↺
+                                                       │                 └ err  → classify → retry(2/8/30s) ↺
+                                                       │                                   └ give up → sent-log.csv
+                                                       └── whatsapp → Stage 3 placeholder
+                                                                  │
+                                                            Run Summary → Slack (optional)
 ```
 
-Every row carries a `_status` (`valid` / `rejected` / `skipped` / `ready`) and `_reason`
-through the whole graph — nothing is ever silently dropped, it either becomes a
-dry-run preview row or a logged rejection with a specific reason.
+Every row carries a status and reason end to end — nothing is silently dropped.
+
+## What changed in Stage 2
+
+Three bugs from Stage 1 are fixed:
+
+1. **AI personalization was broken.** The `Render Personalization` node called
+   `$helpers.httpRequest`, which does not exist — verified against the installed n8n
+   source: the Code sandbox exposes a bare `helpers` global (and `this.helpers`, which
+   resolves to the same object), and `$helpers` appears nowhere in the codebase. It now
+   uses `this.helpers.httpRequest`. AI mode has still only been tested for *shape*, not
+   against a live API key — see [What I could not test](#what-i-could-not-test).
+2. **The idempotency ledger was never written.** Stage 1 read `data/sent-log.csv` but
+   nothing appended to it, so duplicate protection did nothing. Stage 2 appends one row
+   **immediately after each confirmed send** (not batched at the end), so a crash
+   halfway through leaves an accurate record and a re-run cannot double-send.
+3. **The Sheets → CSV fallback was silent.** It now prints a boxed
+   `WARNING: Google Sheets read failed, falling back to CSV` block to the execution log,
+   sets `source_fallback_used` on every row, and the Run Summary prints a
+   `!!! WARNING: CSV FALLBACK WAS USED !!!` section. The fallback itself is unchanged.
 
 ## Prerequisites
 
-- A self-hosted n8n instance you control (Docker recommended). Version 1.6x+ works;
-  this workflow was built against the current 1.x node schema.
-- Node.js is **not** required on the machine running n8n itself — the workflow uses
-  n8n's built-in Code node, which ships its own JS runtime.
-- A Google Cloud project with the Sheets API enabled, if you're using Google Sheets
-  as the source (you can skip this for now and test with the bundled CSV — see
-  `INPUT_SOURCE=csv` below).
+- Self-hosted n8n. **Built and verified against n8n 2.35.3** (node versions used: Gmail
+  2.2, Switch 3.4, SplitInBatches 3, Wait 1.1, Code 2, If 2.2, Merge 3).
+- A Google account to send from, plus a Google Cloud project for the OAuth client.
+- Google Sheets API enabled, only if using Sheets as the source (you can test entirely
+  with the bundled CSV first).
 
 ## 1. Install and configure n8n
 
-The workflow's Code nodes need two things from n8n's own environment (not your `.env`
-file, n8n's actual process environment) to do their job — read local template files,
-write local CSV logs, and read your `.env` config:
+The Code nodes need filesystem and env access from n8n's own process environment:
 
 ```yaml
 # docker-compose.yml
 services:
   n8n:
-    image: n8nio/n8n:latest
+    image: n8nio/n8n:2.35.3
     restart: unless-stopped
     ports:
       - "5678:5678"
@@ -96,22 +112,21 @@ volumes:
   n8n_data:
 ```
 
-`NODE_FUNCTION_ALLOW_BUILTIN=fs,path` widens what Code nodes can do (any workflow
-you build can now touch the filesystem) — that's the trade-off for keeping the
-idempotency ledger, dry-run preview, and rejects log as plain local CSV files instead
-of routing every write through Google Sheets. If that's not acceptable in your
-environment, the fs-based nodes (`Check Idempotency & Batch Cap`, `Format & Append
-Rejects Log`, `Append Preview Output`, `Render Personalization`'s template loader) are
-the only places touching the filesystem, and can be swapped for a database/Sheets
-credential later.
-
-Start it:
+`NODE_FUNCTION_ALLOW_BUILTIN=fs,path` widens what *any* Code node on this instance can
+do — that's the price of keeping the ledger and logs as plain local CSVs. **Mount
+`./data` on a real volume**: lose `sent-log.csv` and you lose duplicate protection.
 
 ```bash
 docker compose up -d
 ```
 
-Open `http://localhost:5678` and finish the first-run owner setup.
+Or run it directly with the bundled helper, which sources `.env` for you:
+
+```bash
+bash scripts/start-n8n.sh
+```
+
+Then open `http://localhost:5678` and finish the owner setup.
 
 ## 2. Configure `.env`
 
@@ -119,50 +134,69 @@ Open `http://localhost:5678` and finish the first-run owner setup.
 cp .env.example .env
 ```
 
-Every variable is documented inline in [.env.example](.env.example). For a first dry
-run you only need the defaults — `DRY_RUN=true` and `INPUT_SOURCE=csv` let you test
-the whole pipeline against `customers.sample.csv` with zero external credentials.
+Every variable is documented inline in [.env.example](.env.example). For a first dry run
+the defaults are enough — set `INPUT_SOURCE=csv` to skip Google credentials entirely.
 
-## 3. Import the workflow
+**n8n reads `.env` only at startup. Restart n8n after every change.**
 
-In n8n: **Workflows → Import from File** → select [workflow.json](workflow.json).
+## 3. Gmail OAuth2 setup
 
-After import, two things need manual attention (n8n workflow JSON can't carry your
-account's credentials or file pickers):
+The credential must be named exactly **`Gmail account`** — the workflow references it by
+that name, and a mismatch shows as a credential error on the Gmail node after import.
 
-- Open the **Fetch Google Sheet** node and select your Google Sheets OAuth2 credential,
-  then re-pick your spreadsheet/tab from the dropdowns (this re-attaches the
-  account-specific metadata n8n needs). Skip this if you're testing with
-  `INPUT_SOURCE=csv` for now.
-- If you see a node with a small warning triangle, click it — it's almost always
-  "select a credential" or a node-version update prompt, not a broken import.
+1. In [Google Cloud Console](https://console.cloud.google.com), create (or pick) a
+   project.
+2. **APIs & Services → Library →** enable **Gmail API**. (Also enable **Google Sheets
+   API** if you'll use Sheets as the source.)
+3. **APIs & Services → OAuth consent screen →** choose **External**, fill in the app
+   name and your email. Leave it in **Testing** status and add your own Google account
+   under **Test users**. Testing mode is what avoids Google verification — tokens expire
+   every 7 days in this mode, so you'll re-authorize weekly. To stop that, publish the
+   app (which for a restricted scope means going through verification).
+4. Add the scope `https://www.googleapis.com/auth/gmail.send`. (Add
+   `https://www.googleapis.com/auth/spreadsheets` too if using Sheets.)
+5. **Credentials → Create Credentials → OAuth client ID → Web application.**
+6. In n8n: **Credentials → New → Gmail OAuth2 API**. Copy the **OAuth Redirect URL** n8n
+   shows you, and paste it into your Google client's **Authorized redirect URIs**. Then
+   paste the Client ID and Client Secret into n8n.
+7. Click **Sign in with Google**, approve, and **name the credential `Gmail account`**.
+8. Open the **Gmail: Send Message** node in the workflow and confirm the credential is
+   selected.
+
+## 4. Import the workflow
+
+**Workflows → Import from File →** select [workflow.json](workflow.json).
+
+After import:
+
+- **Gmail: Send Message** — select your `Gmail account` credential (the import carries a
+  placeholder ID, not your actual credential).
+- **Fetch Google Sheet** — select your Google Sheets credential and re-pick the
+  spreadsheet/tab from the dropdowns. Skip entirely if using `INPUT_SOURCE=csv`.
 
 ### Google Sheet schema
-
-If/when you use Sheets as the source, the tab needs these columns (header row exact
-match, order doesn't matter):
 
 | column | notes |
 |---|---|
 | `customer_id` | unique, used as the idempotency key |
 | `first_name`, `last_name` | |
 | `email` | required if `channel` is `gmail` |
-| `phone_e164` | required for `whatsapp`/`imessage`, format `+<country><number>` |
-| `channel` | one of `gmail`, `whatsapp`, `imessage` |
+| `phone_e164` | required for `whatsapp`, format `+<country><number>` |
+| `channel` | `gmail` or `whatsapp` |
 | `template_id` | matches a filename in `templates/` |
 | `merge_fields` | JSON object string, e.g. `{"company_name":"Acme Co"}` |
-| `opted_out` | `true`/`false` |
+| `opted_out` | `true`/`false` — hard skip, never reaches a send node |
 | `last_contacted_at` | ISO timestamp |
 | `status`, `sent_at`, `error` | written back by the workflow (Stage 5) |
 
-`customers.sample.csv` matches this schema and is what `INPUT_SOURCE=csv` reads by
-default — open it to see the exact format, including a deliberately-broken row or two
-so you can watch the rejects path work.
+[customers.sample.csv](customers.sample.csv) matches this schema: 5 valid Gmail rows
+(enough for the checklist below), 1 valid WhatsApp row, and 6 rows that each trigger a
+different rejection — opted out, retired iMessage channel, bad phone, malformed
+`merge_fields` JSON, a missing merge field, and a missing `customer_id`.
 
-## 4. Templates
+## 5. Templates
 
-Each `templates/<template_id>.json` holds all three channel variants for one message,
-so you can edit copy without touching the workflow:
+Each `templates/<template_id>.json` holds both channel variants:
 
 ```json
 {
@@ -173,97 +207,183 @@ so you can edit copy without touching the workflow:
     "template_name": "welcome_v1_wa",
     "language_code": "en_US",
     "body_params": ["first_name", "company_name"]
-  },
-  "imessage": { "text": "..." }
+  }
 }
 ```
 
-`{{variable}}` placeholders are filled from the row's `first_name`/`last_name`/`email`/
-`phone_e164` plus everything in its `merge_fields` JSON. In `template` personalization
-mode, **a row is rejected (not sent with a blank) if a placeholder has no value.**
-`whatsapp.body_params` lists which merge fields fill the Meta template's positional
-`{{1}}`, `{{2}}`... slots when `WHATSAPP_MODE=template` (see Stage 3).
+`{{variable}}` placeholders resolve from the row's own fields plus its `merge_fields`
+JSON. In `template` mode a row is **rejected** if a placeholder has no value.
 
-Two samples are included: `welcome_v1.json` and `order_followup_v1.json`.
+The unsubscribe line is appended automatically at render time — don't put it in the
+template yourself.
 
-## 5. Run a dry run
+## 6. Go-live checklist
 
-1. Open the imported workflow, click **Execute Workflow** (the Manual Trigger node,
-   `Start (Manual Test Trigger)`).
-2. Watch the execution. Click through nodes to see how each row is tagged.
-3. Check the output files (relative to n8n's working directory, `./data/` by default):
-   - `data/preview-output.csv` — every message that *would* have been sent: channel,
-     recipient, subject, body, character count, over-limit flag.
-   - `data/rejects-log.csv` — every row that didn't make it, with a specific reason
-     (`invalid channel`, `missing merge fields: order_id`, `opted_out`,
-     `batch_cap_exceeded`, `already_sent_this_campaign`, etc).
-   - The **Run Summary** node's output shows counts by status and channel for the run.
-4. Also check the n8n execution log (or your terminal, if running `n8n start`
-   directly) — `Append Preview Output` prints every rendered message there too,
-   which matters most for `PERSONALIZATION_MODE=ai`: you get the generated text in
-   front of you before any live-sending code exists at all.
+Run these **in order**. Each step is designed to fail cheaply if something is wrong.
+Restart n8n after each `.env` change.
 
-With the bundled sample CSV, you should see: 3 rows rendered to preview (gmail,
-whatsapp, imessage), 1 skipped as `opted_out`, and 2 rejected (`invalid/missing
-phone_e164`, `missing customer_id`) — plus whatever the malformed-JSON row does
-(rejected with `merge_fields is not valid JSON` or, if it fails template rendering,
-a missing-field reason).
+**Step 1 — Dry run, unchanged.** Confirm Stage 1 behaviour didn't regress.
 
-To try AI personalization: set `PERSONALIZATION_MODE=ai` and `ANTHROPIC_API_KEY` in
-`.env`, re-run, and check `data/ai-cache.json` — re-running the same customer_id +
-template_id again reuses the cached text instead of re-calling the API.
+```
+DRY_RUN=true
+INPUT_SOURCE=csv
+```
+Execute. Expect **6 previewed** (5 gmail + 1 whatsapp), **1 skipped** (`opted_out`),
+**5 rejected**. Check `data/preview-output.csv` and confirm every Gmail body ends with
+the unsubscribe line. **No email should arrive.**
 
-## Trade-offs made in this stage
+**Step 2 — Two real emails, both to you.**
 
-- **Filesystem-backed logs via Code nodes, not native Sheets/DB writes.** Simpler to
-  get an append-with-header CSV ledger working, but it does mean the log files live on
-  whatever machine runs n8n — mount `./data` as a volume (as in the compose file above)
-  or you'll lose idempotency state on container recreate.
-- **Google Sheets → CSV fallback is automatic on error, not just on request.** If your
-  Sheets credential or sheet ID is wrong, the workflow silently proceeds using
-  `customers.sample.csv` instead of failing loudly. Every row's `_source` field
-  (`google_sheets` vs `csv_fallback`) records which one actually ran — check it in the
-  preview/rejects output if a run's data looks stale or wrong.
-- **Rejected and skipped rows share one log file**, distinguished by `status` +
-  `reason` columns, rather than separate files per failure type. Fewer files to check,
-  slightly less separation of concerns.
-- **IF nodes for binary routing, reserving Switch for the real multi-way channel
-  router** added in Stage 2. Keeps each decision in this stage inspectable on its own
-  rather than one large rules block.
-- **AI-mode caching is a local JSON file**, not a database — fine at this batch/manual
-  -trigger scale, not safe for concurrent overlapping runs. Delete
-  `data/ai-cache.json` to force regeneration.
-- **`ANTHROPIC_MODEL` defaults to `claude-sonnet-4-6`** as given — double-check that
-  string against [the current model list](https://docs.anthropic.com/en/docs/about-claude/models)
-  before your first AI-mode run; model IDs change over time and this file won't
-  auto-update.
+```
+DRY_RUN=false
+TEST_RECIPIENT_MODE=true
+TEST_RECIPIENT_EMAIL=you@example.com
+MAX_BATCH_SIZE=2
+```
+Expect exactly **2 emails in your own inbox**, both addressed to you. Check
+`data/sent-log.csv` now has 2 rows with `status=sent` and a real `message_id`. Confirm
+neither email carries an "This email was sent automatically with n8n" footer.
+
+**Step 3 — Five emails, verify the spacing is real.**
+
+```
+MAX_BATCH_SIZE=5
+```
+Expect **5 emails**, still all to you. Watch the execution: the `Wait: Throttle` node
+should pause between each send, and total runtime should be roughly 12-20 seconds
+(4 gaps × 2-4s), not instant. Compare the `sent_at` timestamps in `data/sent-log.csv` —
+consecutive rows should differ by 2-4 seconds, and the gaps should vary rather than all
+being exactly 3.0s.
+
+**Step 4 — Re-run step 3 immediately. This is the duplicate-protection proof.**
+
+Change nothing. Execute again. **Zero emails must send.** All 5 rows must come back
+`skipped` with reason `already_sent_this_campaign`, and `data/sent-log.csv` must gain
+no new `sent` rows. If any email arrives, stop and check that `./data` is actually
+persisted (in Docker: is the volume mounted?).
+
+**Step 5 — Real recipients.**
+
+```
+TEST_RECIPIENT_MODE=false
+MAX_BATCH_SIZE=5
+```
+Set `CAMPAIGN_ID` to something new first, or every row will be skipped by step 4's
+ledger entries. Now the messages go to the real addresses in your list.
+
+## Design decisions and trade-offs
+
+- **Unsubscribe footer is appended at render time, not in the Gmail branch.** That way
+  the dry-run preview shows the exact bytes that will be sent, footer included, and the
+  character count is honest. Applied to Gmail only — WhatsApp template mode can't carry
+  arbitrary appended text.
+- **`UNSUBSCRIBE_URL` empty: warns on dry run, aborts on live.** A dry run delivers
+  nothing, so it still runs — but it prints a boxed warning at `Load Config` telling you
+  the preview will be missing its footer and therefore won't match a live send. A live
+  run (`DRY_RUN=false`) throws before a single message goes out. All four
+  `DRY_RUN` × `UNSUBSCRIBE_URL` combinations are verified.
+- **Threading is not implemented.** The `thread_id` plumbing has been removed entirely —
+  no merge-field lookup, no payload field, no Gmail node parameter. The native node's
+  `message:send` operation can't thread anyway (see below), so carrying the value around
+  would have been dead weight.
+- **Retry attempts are tracked in workflow static data, not on the item.** The item
+  makes a round trip through the Gmail node's error output, and depending on how the
+  error surfaces, custom fields on it are not guaranteed to survive. Static data is
+  keyed by `customer_id` and reset at the start of every run in `Load Config`.
+- **Only `status=sent` blocks a resend.** A row logged as `failed` stays eligible on the
+  next run — otherwise one transient failure would permanently exclude a customer.
+- **The daily cap counts by the n8n host's local calendar date**, while Google enforces
+  a rolling 24-hour window. Deliberately more conservative; you may hit the local cap
+  slightly before Google would.
+- **Both success and failure route through the same throttle Wait.** Slightly slower on
+  failures, but it means an exhausted-retry rate-limit case can't immediately hammer the
+  next send.
+- **`Build Preview Rows` was renamed `Build Send Payload`** — it now produces one shape
+  consumed by both the preview and the live branch, so the preview can't drift from what
+  actually sends.
+- **Rejected and skipped rows share one log file**, distinguished by `status`/`reason`.
+- **AI-mode cache is a local JSON file**, not a database — fine at manual-trigger scale,
+  not safe for concurrent overlapping runs. Delete `data/ai-cache.json` to regenerate.
+
+## Where I had to work around n8n's actual behaviour
+
+These are verified against the installed n8n 2.35.3 source, not assumed:
+
+- **Threading was dropped, and the native Gmail node couldn't have done it anyway.**
+  The `message:send` operation has **no `threadId` parameter** — the handler builds only
+  a `raw` payload. Only `draft:create` and `message:reply` support threading (`reply`
+  needs a Gmail *message* ID, not a thread ID). If you ever want threading back, it needs
+  either a second node using `operation: reply`, or an HTTP Request to
+  `POST /gmail/v1/users/me/messages/send` carrying a `threadId` field.
+- **`emailType` is text *or* html, never both.** The node has no
+  multipart/alternative mode. The workflow sends HTML when the template supplies an
+  `html` block, plain text otherwise. A true text+HTML multipart message needs an HTTP
+  Request node building the MIME body directly.
+- **`appendAttribution` is explicitly set to `false`.** n8n ≥ 2.1 appends
+  *"This email was sent automatically with n8n"* to every message unless you disable it.
+  Almost certainly not what you want on customer mail — worth knowing it's opt-out, not
+  opt-in.
+- **Built-in node retry was not used.** n8n's `retryOnFail` uses a *fixed* interval and
+  retries on *any* error, so it can't do exponential backoff or skip 4xx. The retry is
+  therefore an explicit cycle: `Classify Gmail Error → Route: Retry? → Wait: Retry
+  Backoff → Gmail: Send Message`.
+
+## What I could not test
+
+I built and verified everything I could without your credentials. Specifically:
+
+**Verified by running it:**
+- All 15 Code nodes parse under n8n's exact `vm2` wrapper.
+- The `helpers` / `this.helpers` / `$helpers` question — tested all three inside a real
+  `vm2` NodeVM with n8n's sandbox shape. `$helpers` throws; the other two work.
+- Validation and rendering against the real sample CSV and templates: 5 gmail ready,
+  1 whatsapp ready, 1 opted-out skip, 5 rejects each with the right reason, unsubscribe
+  footer present on every Gmail body, iMessage rejected with the exact required wording.
+- **Idempotency round-trip** with a simulated ledger: `sent` rows skip as
+  `already_sent_this_campaign`, `failed` rows stay retryable, a different `campaign_id`
+  doesn't block.
+- **Retry classification** across 9 error shapes: 400/401/403 terminal, 429 and 5xx
+  retried with 2s→8s→30s escalation, bounded at 3 attempts, transport errors retried.
+- Graph integrity: no orphan nodes, no dangling connections, Merge input arity correct.
+
+**Not tested, needs live credentials:**
+- **Any actual Gmail send.** The OAuth flow, the credential binding, the real response
+  shape (`id`), and whether the send parameters are accepted are all
+  unverified. Step 2 of the checklist is the first real test.
+- **The retry cycle end to end.** The classification logic is unit-tested, but the graph
+  cycle (error output → Wait → back into the Gmail node) has never executed. To force
+  it: temporarily revoke the OAuth token mid-run, or point `GMAIL_DAILY_CAP` high and
+  send to an address that hard-bounces. Watch that it stops after 3 attempts.
+- **AI personalization against a live API key.** The `$helpers` bug is fixed and the
+  call shape is correct, but no real Anthropic request has been made through it. Also
+  double-check `ANTHROPIC_MODEL` against the
+  [current model list](https://docs.anthropic.com/en/docs/about-claude/models) — model
+  IDs change and this file doesn't auto-update.
+- **The Slack summary post.** Code path is written; no webhook was exercised.
+- **Google Sheets ingestion and the fallback warning firing for real.** The warning
+  logic is verified by construction (it keys off `INPUT_SOURCE=sheets` reaching the CSV
+  node), but no failing Sheets credential was actually exercised.
+- **The Wait node's jitter expression.** The arithmetic is right, but n8n evaluating an
+  expression into the Wait node's `amount` field is unverified. Step 3 checks this.
 
 ## Repo layout
 
 ```
-workflow.json              Stage 1 n8n workflow (import this)
-.env.example                Every config value, documented
-customers.sample.csv        Sample input matching the expected schema
-templates/                  One JSON file per template_id, all channels
-data/                       Local logs (sent-log, rejects, preview, AI cache) — gitignore this
-imessage-bridge/            Stage 4 — not built yet
-README.md                   This file
+workflow.json           n8n workflow, Stages 1-2 (import this)
+.env.example            Every config value, documented
+customers.sample.csv    Sample input covering every validation path
+templates/              One JSON file per template_id (gmail + whatsapp)
+data/                   Local ledger + logs — MOUNT THIS, gitignored
+scripts/start-n8n.sh    Starts n8n with .env sourced and the required flags
+README.md               This file
 ```
 
-## Build order & what's next
+## Build order
 
-Built in this order so each stage is testable before the next lands:
-
-1. ✅ **Data ingestion + validation + dry-run rendering.** No sending at all. *(this drop)*
-2. ⏭️ **Gmail branch live.** Adds a Switch node on `channel`, wires the native Gmail
-   node (OAuth2), quota/rate limiting, threading headers, unsubscribe footer.
-3. ⏭️ **WhatsApp branch, template mode.** HTTP Request nodes to the Meta Cloud API,
-   rate limiting, `wamid` logging.
-4. ⏭️ **iMessage bridge + branch.** The `imessage-bridge/` local service plus the n8n
-   HTTP branch that calls it, with retry on connection failure.
-5. ⏭️ **Logging, summary, delivery-status webhook.** Write-back to the source sheet,
-   run summary with optional Slack post, separate webhook workflow for WhatsApp
-   delivery-status callbacks and auto opt-out on STOP replies.
-
-Test Stage 1 (steps above), then say the word and Stage 2 gets added to this same
-`workflow.json`.
+1. ✅ Data ingestion + validation + dry-run rendering.
+2. ✅ **Gmail branch live** — channel Switch, throttling with jitter, daily cap,
+   retry/backoff, and the sent-log idempotency ledger.
+3. ⏭️ WhatsApp branch, template mode — Meta Cloud API, rate limiting, `wamid` logging.
+4. ~~iMessage bridge~~ — **dropped from the project.**
+5. ⏭️ Logging, summary write-back to the source sheet, and the delivery-status webhook
+   workflow (WhatsApp callbacks + auto opt-out on STOP replies).

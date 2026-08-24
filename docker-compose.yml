@@ -9,10 +9,15 @@ services:
       - N8N_HOST=localhost
       - N8N_PORT=5678
       - N8N_PROTOCOL=http
-      - NODE_ENV=production
       - WEBHOOK_URL=http://localhost:5678/
+      - NODE_FUNCTION_ALLOW_BUILTIN=fs,path
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+      - N8N_RESTRICT_FILE_ACCESS_TO=/home/node/project
+    env_file:
+      - ./.env
     volumes:
       - n8n_data:/home/node/.n8n
-
+      - .:/home/node/project
+    working_dir: /home/node/project
 volumes:
   n8n_data:
